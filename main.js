@@ -947,7 +947,7 @@ function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
             }
             if (backgroundUrl.includes("<boost>")) {
                 let rep = "m_";
-                if (teamData[`wp${button.parentElement.parentElement.id.slice(-1)}`].includes("Repudiation")) {
+                if (teamData[button.parentElement.parentElement.firstElementChild.id].slice(-1).includes("Repudiation")) {
                     rep = ""
                 }
                 backgroundUrl = backgroundUrl.replace("<boost>", rep);
