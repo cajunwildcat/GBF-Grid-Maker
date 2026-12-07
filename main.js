@@ -305,6 +305,25 @@ let activeIndex = -1;
 let dropdown;
 let searchInput;
 let optionsList;
+
+function filterSearchOptions(options, search) {
+    const searchTerm = search.trim().toLowerCase();
+    if (!searchTerm) return options;
+
+    const exactMatch = option =>
+        option.label.toLowerCase() === searchTerm ||
+        option.jplabel?.toLowerCase() === searchTerm;
+
+    return options.filter(option =>
+        option.label.toLowerCase().includes(searchTerm) ||
+        option.jplabel?.toLowerCase().includes(searchTerm) ||
+        option.metatags.some(tag => tag.toLowerCase().includes(searchTerm))
+    ).sort((a, b) =>
+        Number(exactMatch(b)) - Number(exactMatch(a)) ||
+        (b.weight ?? 0) - (a.weight ?? 0)
+    );
+}
+
 function setupButtonSearch() {
     dropdown = document.getElementById('dropdown');
     searchInput = document.getElementById('searchInput');
@@ -346,12 +365,7 @@ function setupButtonSearch() {
 
     // Filter options on input
     searchInput.addEventListener('input', () => {
-        const searchTerm = searchInput.value.toLowerCase();
-        filteredOptions = currentOptions.filter(option =>
-            option.label.toLowerCase().includes(searchTerm) ||
-            option.jplabel?.toLowerCase().includes(searchTerm) ||
-            option.metatags.some(tag => tag.toLowerCase().includes(searchTerm))
-        );
+        filteredOptions = filterSearchOptions(currentOptions, searchInput.value);
         renderOptions(filteredOptions);
         positionDropdown();
         activeIndex = 0; // Reset active index
@@ -640,7 +654,7 @@ function gridInputClick(event, sort = true, button = null) {
         }
     });
     if (sort) {
-        options = options.sort((a, b) => b.weight - a.weight || a.label.localeCompare(b.label));
+        options = options.sort((a, b) => a.label.localeCompare(b.label));
     }
     if (dropdown.style.display === 'flex' && (activeButton === button || (button.nodeName != "button" && activeButton === button.parentElement))) {
         hideDropdown();
