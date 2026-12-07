@@ -316,6 +316,7 @@ function setupButtonSearch() {
             searchInput.value = '';
             filteredOptions = currentOptions;
             renderOptions(filteredOptions);
+            positionDropdown();
             activeIndex = -1; // Reset active index
         } else if (items.length === 0) return;
 
@@ -352,8 +353,12 @@ function setupButtonSearch() {
             option.metatags.some(tag => tag.toLowerCase().includes(searchTerm))
         );
         renderOptions(filteredOptions);
+        positionDropdown();
         activeIndex = 0; // Reset active index
     });
+
+    window.addEventListener('resize', () => positionDropdown(true));
+    window.addEventListener('scroll', () => positionDropdown(true));
 
     // Attach event listeners to grid input buttons
     document.querySelectorAll('.grid-input').forEach(button => {
@@ -716,18 +721,39 @@ function removeBulletDiv() {
 // Position and show dropdown
 function showDropdown(event, options) {
     const button = event.currentTarget;
-    const { bottom, left } = button.getBoundingClientRect();
-    dropdown.style.top = `${bottom + window.scrollY}px`;
-    dropdown.style.left = `${left + window.scrollX}px`;
     dropdown.style.display = 'flex';
 
     currentOptions = options;
     filteredOptions = options;
     activeButton = button;
     renderOptions(currentOptions);
+    positionDropdown(true);
     searchInput.value = ''; // Reset search input
     searchInput.focus();
     activeIndex = -1; // Reset active index
+}
+
+function positionDropdown(chooseDirection = false) {
+    if (!activeButton || dropdown.style.display !== 'flex') return;
+
+    const { top, bottom, left } = activeButton.getBoundingClientRect();
+    const spaceBelow = Math.max(0, window.innerHeight - bottom);
+    const spaceAbove = Math.max(0, top);
+    optionsList.style.maxHeight = '';
+    const maxListHeight = parseFloat(window.getComputedStyle(optionsList).maxHeight);
+
+    if (chooseDirection) {
+        dropdown.style.flexDirection = 'column';
+        const opensAbove = dropdown.offsetHeight > spaceBelow && spaceAbove > spaceBelow;
+        dropdown.style.flexDirection = opensAbove ? 'column-reverse' : 'column';
+    }
+
+    const opensAbove = dropdown.style.flexDirection === 'column-reverse';
+    const availableSpace = opensAbove ? spaceAbove : spaceBelow;
+    const chromeHeight = dropdown.offsetHeight - optionsList.offsetHeight;
+    optionsList.style.maxHeight = `${Math.min(maxListHeight, Math.max(0, availableSpace - chromeHeight))}px`;
+    dropdown.style.top = `${(opensAbove ? top - dropdown.offsetHeight : bottom) + window.scrollY}px`;
+    dropdown.style.left = `${left + window.scrollX}px`;
 }
 
 // Hide dropdown
