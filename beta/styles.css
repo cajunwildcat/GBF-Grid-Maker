@@ -461,6 +461,19 @@ ul {
     >img {
         height: 100%;
     }
+
+    &.four-skills {
+        >img, >button {
+            flex: 1 1 0;
+            min-width: 0;
+            max-width: 25px;
+            height: 25px;
+            align-self: center;
+            object-fit: contain;
+            background-size: contain !important;
+            background-repeat: no-repeat;
+        }
+    }
 }
 
 .uncap-toggle {
