@@ -141,9 +141,6 @@ window.onload = async (e) => {
         let w = weapons[id];
         let name = w.pageName;
         weaponIDs[name] = id;
-        if (w.skill1.icon) w.skill1.icon = w.skill1.icon.replace(".png", "");
-        if (w.skill2.icon) w.skill2.icon = w.skill2.icon.replace(".png", "");
-        if (w.skill3.icon) w.skill3.icon = w.skill3.icon.replace(".png", "");
 
         let weight = 0;
         if (weights[name]) weight = weights[name];
@@ -305,6 +302,25 @@ let activeIndex = -1;
 let dropdown;
 let searchInput;
 let optionsList;
+
+function filterSearchOptions(options, search) {
+    const searchTerm = search.trim().toLowerCase();
+    if (!searchTerm) return options;
+
+    const exactMatch = option =>
+        option.label.toLowerCase() === searchTerm ||
+        option.jplabel?.toLowerCase() === searchTerm;
+
+    return options.filter(option =>
+        option.label.toLowerCase().includes(searchTerm) ||
+        option.jplabel?.toLowerCase().includes(searchTerm) ||
+        option.metatags.some(tag => tag.toLowerCase().includes(searchTerm))
+    ).sort((a, b) =>
+        Number(exactMatch(b)) - Number(exactMatch(a)) ||
+        (b.weight ?? 0) - (a.weight ?? 0)
+    );
+}
+
 function setupButtonSearch() {
     dropdown = document.getElementById('dropdown');
     searchInput = document.getElementById('searchInput');
@@ -316,6 +332,7 @@ function setupButtonSearch() {
             searchInput.value = '';
             filteredOptions = currentOptions;
             renderOptions(filteredOptions);
+            positionDropdown();
             activeIndex = -1; // Reset active index
         } else if (items.length === 0) return;
 
@@ -345,15 +362,14 @@ function setupButtonSearch() {
 
     // Filter options on input
     searchInput.addEventListener('input', () => {
-        const searchTerm = searchInput.value.toLowerCase();
-        filteredOptions = currentOptions.filter(option =>
-            option.label.toLowerCase().includes(searchTerm) ||
-            option.jplabel?.toLowerCase().includes(searchTerm) ||
-            option.metatags.some(tag => tag.toLowerCase().includes(searchTerm))
-        );
+        filteredOptions = filterSearchOptions(currentOptions, searchInput.value);
         renderOptions(filteredOptions);
+        positionDropdown();
         activeIndex = 0; // Reset active index
     });
+
+    window.addEventListener('resize', () => positionDropdown(true));
+    window.addEventListener('scroll', () => positionDropdown(true));
 
     // Attach event listeners to grid input buttons
     document.querySelectorAll('.grid-input').forEach(button => {
@@ -635,7 +651,7 @@ function gridInputClick(event, sort = true, button = null) {
         }
     });
     if (sort) {
-        options = options.sort((a, b) => b.weight - a.weight || a.label.localeCompare(b.label));
+        options = options.sort((a, b) => a.label.localeCompare(b.label));
     }
     if (dropdown.style.display === 'flex' && (activeButton === button || (button.nodeName != "button" && activeButton === button.parentElement))) {
         hideDropdown();
@@ -716,18 +732,39 @@ function removeBulletDiv() {
 // Position and show dropdown
 function showDropdown(event, options) {
     const button = event.currentTarget;
-    const { bottom, left } = button.getBoundingClientRect();
-    dropdown.style.top = `${bottom + window.scrollY}px`;
-    dropdown.style.left = `${left + window.scrollX}px`;
     dropdown.style.display = 'flex';
 
     currentOptions = options;
     filteredOptions = options;
     activeButton = button;
     renderOptions(currentOptions);
+    positionDropdown(true);
     searchInput.value = ''; // Reset search input
     searchInput.focus();
     activeIndex = -1; // Reset active index
+}
+
+function positionDropdown(chooseDirection = false) {
+    if (!activeButton || dropdown.style.display !== 'flex') return;
+
+    const { top, bottom, left } = activeButton.getBoundingClientRect();
+    const spaceBelow = Math.max(0, window.innerHeight - bottom);
+    const spaceAbove = Math.max(0, top);
+    optionsList.style.maxHeight = '';
+    const maxListHeight = parseFloat(window.getComputedStyle(optionsList).maxHeight);
+
+    if (chooseDirection) {
+        dropdown.style.flexDirection = 'column';
+        const opensAbove = dropdown.offsetHeight > spaceBelow && spaceAbove > spaceBelow;
+        dropdown.style.flexDirection = opensAbove ? 'column-reverse' : 'column';
+    }
+
+    const opensAbove = dropdown.style.flexDirection === 'column-reverse';
+    const availableSpace = opensAbove ? spaceAbove : spaceBelow;
+    const chromeHeight = dropdown.offsetHeight - optionsList.offsetHeight;
+    optionsList.style.maxHeight = `${Math.min(maxListHeight, Math.max(0, availableSpace - chromeHeight))}px`;
+    dropdown.style.top = `${(opensAbove ? top - dropdown.offsetHeight : bottom) + window.scrollY}px`;
+    dropdown.style.left = `${left + window.scrollX}px`;
 }
 
 // Hide dropdown
@@ -927,7 +964,7 @@ function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
             }
             if (backgroundUrl.includes("<boost>")) {
                 let rep = "m_";
-                if (teamData[button.parentElement.parentElement.firstElementChild.id].slice(-1).includes("Repudiation")) {
+                if (teamData[button.parentElement.parentElement.firstElementChild.id].includes("Repudiation")) {
                     rep = ""
                 }
                 backgroundUrl = backgroundUrl.replace("<boost>", rep);
@@ -994,11 +1031,36 @@ function addQuickSummonButton(button) {
     button.appendChild(qsButton);
 }
 
-function addWeaponSkills(button, weaponID, uncap) {
+const uncapLevels = { 0: 40, 1: 40, 2: 40, 3: 100, 4: 150, 5: 200, 6: 250, t1: 210, t2: 220, t3: 230, t4: 240, t5: 250 };
+
+// Skill schema: { name, icon, lvl: unlock level, upgrades: [{ name, icon, lvl: level it becomes this skill }] }
+function resolveSkillAtLevel(skill, level) {
+    if (!skill || !skill.name) return skill;
+    if ((skill.lvl ?? 0) > level) return null;
+    let resolved = skill;
+    const upgrades = [...(skill.upgrades ?? [])].sort((a, b) => a.lvl - b.lvl);
+    for (const up of upgrades) {
+        if (up.lvl <= level) resolved = { ...skill, ...up };
+    }
+    return resolved;
+}
+
+function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
     let skills = button.parentElement.querySelector(".w-skills");
     let weapon = weapons[weaponID];
+    const savedBackgrounds = keepSelections ? (skills._savedBackgrounds ??= {}) : (skills._savedBackgrounds = {});
+    if (keepSelections) skills.querySelectorAll(".weapon-skill").forEach(s => savedBackgrounds[s.id] = s.style.backgroundImage);
     while (skills.firstChild) skills.firstChild.remove();
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != button.id);
+    const trans = teamData[button.id + "Trans"];
+    const level = uncapLevels[trans ?? uncap] ?? 250;
+    weapon = {
+        ...weapon,
+        skill1: resolveSkillAtLevel(weapon.skill1, level) ?? {},
+        skill2: resolveSkillAtLevel(weapon.skill2, level) ?? {},
+        skill3: resolveSkillAtLevel(weapon.skill3, level) ?? {},
+        skill4: resolveSkillAtLevel(weapon.skill4, level) ?? {},
+    };
     if (weapon.skill1.name) {
         let skill;
         if (weapon.series === "ultima") {
@@ -1069,14 +1131,17 @@ function addWeaponSkills(button, weaponID, uncap) {
         skills.appendChild(skill);
         addWeaponSkillCalcData(weapon.skill3, button.id);
     }
-    /* if (weapon.skill4.name) {
-        let skill;
-        skill = document.createElement("img");
-        skill.title = weapon.skill3.name;
-        skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill3.icon}.webp`;
+    if (weapon.skill4.name) {
+        let skill = document.createElement("img");
+        skill.title = weapon.skill4.name;
+        skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill4.icon}.webp`;
         skills.appendChild(skill);
         addWeaponSkillCalcData(weapon.skill4, button.id);
-    } */
+    }
+    skills.querySelectorAll(".weapon-skill").forEach(s => {
+        if (savedBackgrounds[s.id]) s.style.backgroundImage = savedBackgrounds[s.id];
+    });
+    skills.classList.toggle("four-skills", skills.childElementCount > 3);
 }
 
 function addSelectableWeaponSkill(skill, optionSet) {
@@ -1123,6 +1188,10 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
             if (button.id == "s-main") Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0].querySelector(".uncap").dataset.toggled = uncapButton.dataset.toggled;
             setButtonBackground(button, selectedOption, optionSet, uncap, id);
             teamData[button.id + "Uncap"] = uncap;
+            if (optionSet == "weapons") {
+                delete teamData[button.id + "Trans"];
+                addWeaponSkills(button, id, uncap, true);
+            }
         }
         button.appendChild(uncapButton);
     }
@@ -1135,6 +1204,10 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
         uncapButton.dataset.trans = trans ? trans : uncap == 6 ? "t5" : uncap;
         uncapButton.title = "Select Uncap";
         uncapButton.onclick = openTransDropdown;
+        uncapButton.oncontextmenu = (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+        };
         function openTransDropdown(e) {
             e.stopPropagation();
             hideDropdown();
@@ -1167,6 +1240,7 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
                     uncapButton.style.backgroundImage = li.style.backgroundImage;
                     if (button.id == "s-main") addSummonUncapButtons(Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0], id, newUncap, newTrans);
                     setButtonBackground(button, selectedOption, optionSet, li.dataset.trans, button.dataset.itemId);
+                    if (optionSet == "weapons") addWeaponSkills(button, id, newUncap, true);
                     uncapButton.querySelector("#uncap-dropdown")?.remove();
                     uncapButton.onclick = openTransDropdown;
                 }

@@ -6,6 +6,8 @@ You can either submit a feature request/bug report on [github](https://github.co
 
 There is also support for custom search input for any of the input fields ("rat" will search "Vikala"), requests to add new "aliases" will be accomodated as long as they are reasonable and do not conflict with existing official names. Aliases should also not be an existing part of the target name, e.g. "Colo" is not acceptable for "Colossus".
 
+Search results prioritize exact English or Japanese names, followed by configured weights. With an empty search, options use their default order instead.
+
 # Repo Structure
 ## main branch
 the latest stable build of the app. no manual pushes of anything other the README should be made to this branch as of 07-05-2025. All changes to this branch should come from merges of other branches, predominantly `beta`
