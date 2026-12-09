@@ -12,10 +12,6 @@ const worldHarps = [1040815000, 1040815100, 1040815200, 1040815300, 1040815400];
 const beastSummons = [2040376000, 2040377000, 2040378000, 2040379000, 2040449000, 2040450000];
 const auxClasses = ["Gladiator", "Chrysaor", "Iatromantis", "Street King", "Viking"];
 let teamData = {};
-let calcData = { 
-chars: {},  weaps: [], summs: [],
-cSkills: [], wSkills: [], sSkills: [],
-};
 let characters, summons, weapons, abilities, classes, minos, shields, bullets;
 let characterIDs = {}, summonIDs = {}, weaponIDs = {};
 let filters = {
@@ -27,8 +23,6 @@ let unlimited = false;
 let jp = false;
 let showWiki = false;
 let djeeta = true;
-
-const enableCalcs = false;
 
 window.onload = async (e) => {
     setupStaticButtons();
@@ -163,6 +157,10 @@ window.onload = async (e) => {
         else jpname = name;
 
         let metas = [id.toString()];
+        const unaccentedName = name.normalize("NFD")
+            .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+            .replace(/[łŁ]/g, letter => letter === "ł" ? "l" : "L");
+        if (unaccentedName !== name) metas.push(unaccentedName);
         if (w.character) metas.push(`${w.character.split(" (")[0]} ${w.type}`);
         if (alias = (aliases[name] || aliases[name.split(' (')[0]] || aliases[id])) {
             metas.push(...alias);
@@ -307,18 +305,29 @@ function filterSearchOptions(options, search) {
     const searchTerm = search.trim().toLowerCase();
     if (!searchTerm) return options;
 
-    const exactMatch = option =>
-        option.label.toLowerCase() === searchTerm ||
-        option.jplabel?.toLowerCase() === searchTerm;
+    const canMatchInitials = searchTerm.length >= 2 && /^[\p{L}\p{N}]+$/u.test(searchTerm);
+    const matchesInitials = label => canMatchInitials && !!label &&
+        (label.toLowerCase()
+            .replace(/\(\s*(?:fire|water|earth|wind|light|dark|火|水|土|風|光|闇)\s*\)/gu, " ")
+            .match(/[\p{L}\p{N}]+/gu) || [])
+            .map(word => Array.from(word)[0]).join("").startsWith(searchTerm);
 
-    return options.filter(option =>
-        option.label.toLowerCase().includes(searchTerm) ||
-        option.jplabel?.toLowerCase().includes(searchTerm) ||
-        option.metatags.some(tag => tag.toLowerCase().includes(searchTerm))
-    ).sort((a, b) =>
-        Number(exactMatch(b)) - Number(exactMatch(a)) ||
-        (b.weight ?? 0) - (a.weight ?? 0)
-    );
+    return options.map(option => {
+        const label = option.label.toLowerCase();
+        const jplabel = option.jplabel?.toLowerCase();
+        return {
+            option,
+            exact: label === searchTerm || jplabel === searchTerm,
+            initials: matchesInitials(option.label) || matchesInitials(option.jplabel),
+            matches: label.includes(searchTerm) || jplabel?.includes(searchTerm) ||
+                option.metatags.some(tag => tag.toLowerCase().includes(searchTerm))
+        };
+    }).filter(result => result.matches || result.initials)
+        .sort((a, b) =>
+            Number(b.exact) - Number(a.exact) ||
+            Number(b.initials) - Number(a.initials) ||
+            (b.option.weight ?? 0) - (a.option.weight ?? 0)
+        ).map(result => result.option);
 }
 
 function setupButtonSearch() {
@@ -662,6 +671,7 @@ function gridInputClick(event, sort = true, button = null) {
 
 function gridInputContextMenu(event, button = null) {
     if (!button) button = event.target;
+    if (button.classList.contains("missing-skill-warning")) button = button.parentElement;
     event?.preventDefault();
     if (button.classList.contains("c-awakening") || button.classList.contains("w-awakening")) {
         button.click();
@@ -677,6 +687,7 @@ function gridInputContextMenu(event, button = null) {
     }
     else if (button.dataset.options == "weapons") {
         let skills = button.parentElement.querySelector(".w-skills");
+        button.querySelector(".missing-skill-warning")?.remove();
 
         while (skills.firstChild) {
             delete teamData[skills.firstChild.id];
@@ -1048,6 +1059,7 @@ function resolveSkillAtLevel(skill, level) {
 function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
     let skills = button.parentElement.querySelector(".w-skills");
     let weapon = weapons[weaponID];
+    button.querySelector(".missing-skill-warning")?.remove();
     const savedBackgrounds = keepSelections ? (skills._savedBackgrounds ??= {}) : (skills._savedBackgrounds = {});
     if (keepSelections) skills.querySelectorAll(".weapon-skill").forEach(s => savedBackgrounds[s.id] = s.style.backgroundImage);
     while (skills.firstChild) skills.firstChild.remove();
@@ -2130,199 +2142,4 @@ async function generateImage() {
             e.style.opacity = "";
         });
     }
-}
-///
-/// Stat Calcs
-///
-
-function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
-    if (!enableCalcs) return;
-    let skillInfo = {
-        hp: hp,
-        turn: turn,
-        arcarum: arcarum
-    }
-    let char = calcData.chars[charSlot];
-    let wSkills = calcData.wSkills.filter(s => char.tags.includes(s.affects) || s.affects == "all");
-    wSkills = wSkills.map(s => { return { ...s } });
-    let sSkills = calcData.sSkills;
-
-    // Calc all total aura boosts
-    let auraBoosts = {}
-    calcData.wSkills.filter(m => m.aura !== undefined).forEach(a => {
-        let aura = a.aura;
-        if (auraBoosts[aura]) return;
-        let boost = Math.min(gridSkillCaps[a.statName].cap, calcData.wSkills.filter(m => m.aura == aura).reduce((sum, cur) => sum += cur.value, 0));
-        auraBoosts[aura] = boost;
-    });
-    sSkills.filter(s => s.aura != undefined).forEach(s =>{
-        let aura = s.aura;
-        if (!auraBoosts[aura]) auraBoosts[aura] = 0;
-        auraBoosts[aura] += s.value;
-    });
-    
-
-    // Apply aura boosts to weapon skills
-    wSkills = wSkills.map(s => {
-        if (typeof(s.value) == "function") s.value = s.value(skillInfo);
-        if (s.boostedBy) s.value = s.value + (s.value * (auraBoosts[s.boostedBy] || 1)) / 100;
-        return s;
-    });
-
-    // Sum each boost
-    wSkills = Object.values(wSkills.reduce((acc, obj) => {
-        const key = `${obj.frame || "noframe"}-${obj.statName}`;
-        if (!acc[key]) acc[key] = { value: obj.value, statName: obj.statName, frame: obj.frame };
-        else acc[key].value += obj.value;
-        return acc;
-    }, {}));
-
-    // Apply Grid Stat Caps and Grid Overskills
-    wSkills.forEach(s => {
-        let overcap = s.value;
-        //if (s.statName == "hp") console.log(s.value);
-        s.value = Math.min(s.value, gridSkillCaps[s.statName].cap);
-        overcap -= s.value;
-        //TODO: handle overcap
-    });
-
-    wSkills.sort((a,b) => gridSkillCaps[a.statName].sortOrder - gridSkillCaps[b.statName].sortOrder)
-    console.log(wSkills);
-}
-
-function addSummonAuraCalc(summonSlot, summonID, uncap) {
-    if (!enableCalcs) return;
-    calcData.sSkills = calcData.sSkills.filter(s => s.addedBy != summonSlot);
-    let summonAura = summonAuraData[summonID];
-    if (!summonAura) return;
-    let aura;
-    if (summonSlot == "s-main" || summonSlot == "s-support") aura = "main";
-    else aura = "sub"
-    summonAura = summonAura[aura];
-    if (!summonAura) { console.log(`There is no ${aura} aura data for ${summons[summonID].pageName}`); return; }
-    if (uncap == 6) uncap = teamData[`${summonSlot}Trans`];
-    let boosts = summonAura[uncap];
-    boosts = boosts.map(b => {
-        return { ...b, addedBy: summonSlot, frame: "summon" };
-    });
-    calcData.sSkills.push(...boosts);
-}
-
-function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
-    if (!enableCalcs) return;
-    const missingSkill = () => {
-        let weap = document.querySelector(`#${weaponSlot}`);
-        let warn = document.createElement("img");
-        warn.src = "./assets/warning.png";
-        warn.style = `width: 20px; height: 20px; position: absolute; top: 0px; right: 0px;`;
-        warn.title = "Skill data for one or more skill on this weapon is missing."
-        weap.appendChild(warn);
-        console.log(`${skill} does not have skill data.`);
-    }
-    let skillLevel = teamData[weaponSlot + "Trans"] ? teamData[weaponSlot + "Trans"] : teamData[weaponSlot + "Uncap"]? teamData[weaponSlot + "Uncap"] : `${weapons[weaponIDs[teamData[weaponSlot]]]}`;
-    switch (skillLevel) {
-        case "0":
-        case "3": skillLevel = 10; break;
-        case "4": skillLevel = 15; break;
-        case "t1":
-        case "t2":
-        case "t3":
-        case "t4":
-        case "5": skillLevel = 20; break;
-        case "t5": skillLevel = 25; break;
-    }
-    let skillName = wSkillInfo.name;
-    let size, boost, element, skill;
-    //unboostable unique mods e.g. celestial weapons, exalto
-    if (Object.keys(weaponSkillData).includes(wSkillInfo.name)) {
-        let skill = weaponSkillData[wSkillInfo.name];
-        if (Array.isArray(skill)) {
-            skill = skill.map(stat => { return { ...stat, addedBy: weaponSlot, frame: "grid" }; })
-        }
-        else {
-            skill = skill[skillLevel].map(stat => { return { ...stat, addedBy: weaponSlot, frame: "grid" }; })
-        }
-        calcData.wSkills.push(...skill);
-    }
-    //magna boostable mods
-    else if (omegaMods[skillName.split(" ")[0]]) {
-        boost = skillName.split(" ")[0];
-        element = omegaMods[boost].toLowerCase();
-        size = !skillName.split(" ")[2] ? "small" : skillName.split(" ")[2] == "II" ? "medium" : "big";
-        skill = skillName.split(" ")[1].toLowerCase();
-        if (!weaponSkillData[skill]) { missingSkill(); return; }
-        skill = weaponSkillData[skill];
-        try {
-            skill = [...skill[`${size} omega`][skillLevel]];
-        } catch (e) { try { skill = [...skill[size][skillLevel]] } catch (e) { missingSkill(); return; } }
-        skill = skill.map(stat => {
-            let statName = stat.statName;
-            if (statName == "might" || statName == "emnity") statName = "omega " + statName;
-            let affects;
-            switch (stat.affects) {
-                case "<element>": affects = `element:${element}`; break;
-            }
-            let res = { ...stat, statName: statName, affects, addedBy: weaponSlot, frame: "grid" };
-            if (!res.unboosted) res.boostedBy = boost;
-            return res;
-        });
-        calcData.wSkills.push(...skill);
-    }
-    //primal boostable mods
-    else if (primalMods[skillName.split(" ")[0]]) {
-        boost = skillName.split(" ")[0];
-        element = primalMods[boost].element.toLowerCase();
-        size = primalMods[boost].size;
-        skill = skillName.split(" ")[1].toLowerCase();
-        if (!weaponSkillData[skill]) { missingSkill(); return; }
-        skill = weaponSkillData[skill];
-        skill = [...skill[size][skillLevel]];
-        skill = skill.map(stat => {
-            let affects;
-            switch (stat.affects) {
-                case "<element>": affects = `element:${element}`; break;
-            }
-            return { ...stat, affects, addedBy: weaponSlot, boostedBy: boost, frame: "grid" };
-        });
-        calcData.wSkills.push(...skill);
-    }
-    //unboosted non-unique mod e.g. ancestral weapons, Crux
-    else {
-        console.log("unboosted mod");
-    }
-    console.log(calcData)
-}
-
-function addAwakeningStats(button, weapon, awk) {
-    if (!enableCalcs) return;
-    //TODO: handle character awakening
-    calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != `${button.id}Awk`);
-    let stats;
-    awk = awk.replaceAll(".", "");
-    switch (awk) {
-        case "attack":
-            switch (weapon.awakening) {
-                case "revansmkII": stats = [{ value: 35, statName: "might", affects: "<element>" }, { value: 15, statName: "ele atk", affects: "<element>" }, { value: 10, statName: "ex might", affects: "<element>" }]; break;
-                case "celestial": stats = [{ value: 10, statName: "might", affects: "<weapon>" }, { value: 10, statName: "ex might", affects: "<weapon>" }, { value: 5, statName: "ta", affects: "<weapon>" }, { value: 5, statName: "na dmg cap", affects: "<weapon>" }]; break;
-                default: break;
-            }
-            break;
-        case "defense": break;
-        case "special": break;
-        case "skill dmg":
-        case "skill": break;
-        case "ca": break;
-        case "healing": break;
-        case "multiattack": break;
-    }
-    if (!stats) return;
-    stats.forEach(s => {
-        s.addedBy = `${button.id}Awk`;
-        s.frame = "grid";
-        switch (s.affects) {
-            case "<element>": s.affects = `element:${weapon.element}`; break;
-            case "<weapon>": s.affects = `weapon:${weapon.type}`; break;
-        }
-    });
-    calcData.wSkills.push(...stats);
 }
