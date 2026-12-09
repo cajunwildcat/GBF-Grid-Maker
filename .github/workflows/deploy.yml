@@ -21,16 +21,16 @@ jobs:
       - name: Create temporary directory
         run: mkdir temp
 
-      # Loop through all branches and copy their contents, excluding .git, .gitignore, .github, and temp
+      # Loop through all branches and copy their contents, excluding repository metadata and tests
       - name: Copy branch contents
         run: |
           for branch in $(git branch -r | grep -v gh-pages | grep -v HEAD | sed 's/origin\///'); do
             git checkout $branch
             if [ "$branch" = "main" ]; then
-              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' ./ ../temp/
+              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' --exclude='/tests/' ./ ../temp/
             else
               mkdir -p ../temp/$branch
-              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' ./ ../temp/$branch/
+              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' --exclude='/tests/' ./ ../temp/$branch/
             fi
           done
 

@@ -84,10 +84,14 @@ function importDataV1(data) {
         let value = summons[key];
         setGridData(`s-sub${i}`, value, { uncap: summons[`u${key}`] });
     }
-    if (summons["quick"]) document.querySelector(`.summon-grid div[id*="${summons["quick"]}"] .quick-summon-toggle`).click()
+    if (summons["quick"]) setImportedQuickSummon(summons["quick"]);
 
     function setGridData(key, value, options = {}) {
         let button = document.querySelector(`#${key}`);
+        if (enforcePossibleGrid && !button && key.includes("Skill")) {
+            console.warn(`Skipped ${key}: its weapon is not equipped.`);
+            return;
+        }
         let optionSet = button.dataset.options;
         let selectedOption;
         selectedOption = optionSets[optionSet].find(option => option.label.toLowerCase() == value.toLowerCase());

@@ -23,6 +23,7 @@ let unlimited = false;
 let jp = false;
 let showWiki = false;
 let djeeta = true;
+let enforcePossibleGrid = false;
 
 window.onload = async (e) => {
     setupStaticButtons();
@@ -348,11 +349,11 @@ function setupButtonSearch() {
         if (e.key === 'ArrowDown') {
             e.preventDefault();
             activeIndex = (activeIndex + 1) % items.length;
-            updateActiveOption();
+            updateActiveOption(true);
         } else if (e.key === 'ArrowUp') {
             e.preventDefault();
             activeIndex = (activeIndex - 1 + items.length) % items.length;
-            updateActiveOption();
+            updateActiveOption(true);
         } else if (e.key === 'Enter') {
             e.preventDefault();
             if (activeIndex === -1 && items.length > 0) {
@@ -558,6 +559,7 @@ function setupStaticButtons() {
 
     if (getSetLocalStorage("showWiki") == true) toggleWikiControls();
     if (getSetLocalStorage("lang") == "jp") toggleLang("jp");
+    enforcePossibleGrid = getSetLocalStorage("enforcePossibleGrid") === true;
 }
 
 function toggleUnlimited() {
@@ -608,6 +610,7 @@ function showHelpPopup() {
             <option value="jp" ${jp ? "selected" : ""}>日本語</option>
         </select>
         <span data-enlabel="Show Wiki Import/Export" data-jplabel="gbf.wiki の表示設定"></span><input type=checkbox id="wiki-toggle" ${showWiki ? "checked" : ""}/>
+        <span data-enlabel="Enforce Possible Grid" data-jplabel="編成制限を適用"></span><input type=checkbox id="possible-grid-toggle" ${enforcePossibleGrid ? "checked" : ""}/>
         </div>
         <div id="links">
             <a href="https://github.com/cajunwildcat/GBF-Party-Parser#url-version" data-enlabel="Import Bookmarklets" data-jplabel="ブックマークレット"></a>
@@ -626,6 +629,11 @@ function showHelpPopup() {
     }
     popup.querySelector("#wiki-toggle").onchange = (e) => {
         toggleWikiControls();
+    }
+    popup.querySelector("#possible-grid-toggle").onchange = (e) => {
+        enforcePossibleGrid = e.target.checked;
+        getSetLocalStorage("enforcePossibleGrid", enforcePossibleGrid);
+        if (enforcePossibleGrid) removeExistingGridConflicts();
     }
     popup.querySelector("#close-popup-button").onclick = () => {
         popup.remove();
@@ -669,7 +677,7 @@ function gridInputClick(event, sort = true, button = null) {
     }
 }
 
-function gridInputContextMenu(event, button = null) {
+function gridInputContextMenu(event, button = null, keepDropdown = false) {
     if (!button) button = event.target;
     if (button.classList.contains("missing-skill-warning")) button = button.parentElement;
     event?.preventDefault();
@@ -689,17 +697,29 @@ function gridInputContextMenu(event, button = null) {
         let skills = button.parentElement.querySelector(".w-skills");
         button.querySelector(".missing-skill-warning")?.remove();
 
+        const removedSkills = [];
         while (skills.firstChild) {
+            if (skills.firstChild.id) removedSkills.push(skills.firstChild.id);
             delete teamData[skills.firstChild.id];
             skills.firstChild.remove();
+        }
+        if (removedSkills.length) {
+            document.querySelectorAll(".weapon-skill").forEach(skill => {
+                if (removedSkills.includes(skill.id) && skill.dataset.itemId) teamData[skill.id] = skill.dataset.itemId;
+            });
         }
     }
     if (button.id == "mc" || button.id == "mh") {
         removeBulletDiv();
     }
     else if (button.id == "s-main") {
-        Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0].style.backgroundImage = null;
-        Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0].querySelector(".uncap")?.remove();
+        const otherButton = Array(...document.querySelectorAll("#s-main")).find(e => e !== button);
+        if (otherButton) {
+            otherButton.style.backgroundImage = null;
+            otherButton.querySelector(".uncap")?.remove();
+            removeQuickSummonButton(otherButton);
+            otherButton.dataset.itemId = "";
+        }
     }
     else if (button.classList.contains("weapon-skill")) {
         button.style.backgroundImage = `url(https://gbf.wiki/thumb.php?f=ws_skill_blank.png&w=33`;
@@ -709,10 +729,7 @@ function gridInputContextMenu(event, button = null) {
     button.querySelector(".w-awakening")?.remove();
     button.querySelector(".w-bf")?.remove();
     button.querySelector(".c-awakening")?.remove();
-    if (button.querySelector(".quick-summon-toggle")) {
-        if (button.querySelector(".quick-summon-toggle").dataset.toggled == "true") delete teamData.quickSummon;
-        button.querySelector(".quick-summon-toggle").remove();
-    }
+    removeQuickSummonButton(button);
     //possibly re-write to call contextmenu on each child ".grid-input" item so they auto handle teamData deletion
     if (button.querySelector(".class-gear")) {
         delete teamData.mino;
@@ -721,13 +738,23 @@ function gridInputContextMenu(event, button = null) {
     }
 
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != button.id);
+    if (button.dataset.options === "characters") delete calcData.chars[button.id.replace("char", "")];
+    if (button.dataset.options === "summons") calcData.sSkills = calcData.sSkills.filter(s => s.addedBy != button.id);
     delete teamData[button.id];
     delete teamData[button.id + "Uncap"];
     delete teamData[button.id + "Trans"];
     delete teamData[button.id + "Awk"];
+    delete teamData[button.id + "BF"];
 
     if (button.dataset.itemId) button.dataset.itemId = "";
-    hideDropdown();
+    if (!keepDropdown) hideDropdown();
+}
+
+function removeQuickSummonButton(button) {
+    const quickSummon = button.querySelector(".quick-summon-toggle");
+    if (!quickSummon) return;
+    if (quickSummon.dataset.toggled == "true") delete teamData.quickSummon;
+    quickSummon.remove();
 }
 
 function removeBulletDiv() {
@@ -805,23 +832,113 @@ function renderOptions(options) {
 }
 
 // Update active option
-function updateActiveOption() {
+function updateActiveOption(scrollActive = false) {
     const items = optionsList.querySelectorAll('li');
     items.forEach((item, index) => {
         item.classList.toggle('active', index === activeIndex);
     });
+
+    const activeItem = items[activeIndex];
+    if (scrollActive && activeItem) {
+        const listTop = optionsList.getBoundingClientRect().top + optionsList.clientTop;
+        const listBottom = listTop + optionsList.clientHeight;
+        const itemRect = activeItem.getBoundingClientRect();
+        if (itemRect.top < listTop) {
+            optionsList.scrollTop += itemRect.top - listTop;
+        } else if (itemRect.bottom > listBottom) {
+            optionsList.scrollTop += itemRect.bottom - listBottom;
+        }
+    }
 }
 
 /// 
 /// Button info parent methods
 /// 
 
+function possibleGridKey(optionSet, id) {
+    if (optionSet === "weapons") {
+        const series = weapons[id]?.series;
+        if (series === "dark opus" || series === "draconic") return "opus-draconic";
+        if (["bahamut", "ultima", "destroyer", "celestial"].includes(series)) return series;
+    }
+    if (optionSet === "characters") {
+        const charid = characters[id]?.charid;
+        if (charid != null && charid !== "") return String(charid);
+    }
+    if (optionSet === "summons") {
+        const summon = summons[id];
+        if (!summon) return null;
+        const name = summon.pageName;
+        if (["Beelzebub", "The Supreme Commander", "The Supreme Conqueror"].includes(name)) return "beelzebub";
+        if (["Huanglong", "Qilin"].includes(name)) return name;
+        if (summon.series?.toLowerCase() === "providence" && !["Bahamut", "Lucifer", "Belial"].includes(name)) return String(id);
+    }
+    return null;
+}
+
+function selectedWeaponSkills(button) {
+    return [...button.parentElement.querySelectorAll(".weapon-skill")]
+        .filter(skill => skill.dataset.itemId)
+        .map(skill => ({ type: skill.dataset.options, id: skill.dataset.itemId }));
+}
+
+function restoreWeaponSkills(button, selections) {
+    for (const skill of button.parentElement.querySelectorAll(".weapon-skill")) {
+        const selection = selections.find(s => s.type === skill.dataset.options);
+        const option = selection && optionSets[selection.type].find(o => o.metatags[0] == selection.id);
+        if (option) setButtonToItem(skill, selection.type, option);
+    }
+}
+
+function removeGridConflicts(button, optionSet, id) {
+    if (optionSet === "summons" && button.id === "s-support") return [];
+    const key = possibleGridKey(optionSet, id);
+    if (key == null) return [];
+    const selections = [];
+    for (const other of document.querySelectorAll(`.grid-input[data-options="${optionSet}"]`)) {
+        if (other === button || other.id === button.id || other.id === "s-support" || !other.dataset.itemId) continue;
+        if (possibleGridKey(optionSet, other.dataset.itemId) !== key) continue;
+        if (optionSet === "weapons") selections.push(...selectedWeaponSkills(other));
+        gridInputContextMenu(null, other, true);
+    }
+    return selections;
+}
+
+function removeExistingGridConflicts() {
+    const seen = new Map();
+    for (const button of document.querySelectorAll('.grid-input[data-options="weapons"], .grid-input[data-options="characters"], .grid-input[data-options="summons"]')) {
+        if (!button.dataset.itemId || button.id === "s-support") continue;
+        const type = button.dataset.options;
+        const key = possibleGridKey(type, button.dataset.itemId);
+        if (key == null) continue;
+        const group = `${type}:${key}`;
+        const first = seen.get(group);
+        if (!first) seen.set(group, button);
+        else if (first.id !== button.id) {
+            const selections = type === "weapons" ? selectedWeaponSkills(first) : [];
+            gridInputContextMenu(null, button, true);
+            if (type === "weapons") restoreWeaponSkills(first, selections);
+        }
+    }
+}
+
 function setButtonToItem(button, optionSet, selectedOption, uncap = null, options = {}) {
+    const id = selectedOption.metatags[0];
+    let selections = [];
+    if (enforcePossibleGrid && ["weapons", "characters", "summons"].includes(optionSet)) {
+        if (optionSet === "weapons" && possibleGridKey(optionSet, id) != null &&
+            possibleGridKey(optionSet, id) === possibleGridKey(optionSet, button.dataset.itemId)) {
+            selections = selectedWeaponSkills(button);
+        }
+        selections.push(...removeGridConflicts(button, optionSet, id));
+        if (optionSet === "weapons" && button.dataset.itemId && button.dataset.itemId != id) {
+            gridInputContextMenu(null, button, true);
+        }
+    }
     Object.keys(teamData)?.filter(key => key === button.id || key.match(new RegExp(`${button.id}[^\\d]`))).forEach(key => delete teamData[key]);
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != button.id);
 
     let itemName = selectedOption.label;
-    let id = selectedOption.metatags[0];
     if (id == button.dataset.itemId && !button.id == "s-main") {
         setButtonBackground(button, selectedOption, optionSet, uncap, id);
         return;
@@ -916,6 +1033,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
     else {
         teamData[button.id] = selectedOption.label;
     }
+    if (optionSet === "weapons" && selections.length) restoreWeaponSkills(button, selections);
 }
 
 function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
@@ -1756,15 +1874,15 @@ function importWikiTextV2(inputData) {
         setGridData(key, value, { uncap: data[`u${i}`], awk: data[`awk${i}`], trans: data[`u${i}`], bf: data[`bf${i}`] });
     }
     //selectable weapon skills
-    if (data.opus) setGridData("opusSkill2", data.opus.split(",")[0]);
-    if (data.opus) setGridData("opusSkill3", data.opus.split(",")[1]);
-    if (data.ultima) setGridData("ultimaSkill1", data.ultima.split(",")[0]);
-    if (data.ultima) setGridData("ultimaSkill2", data.ultima.split(",")[1]);
-    if (data.ultima) setGridData("ultimaSkill3", data.ultima.split(",")[2]);
-    if (data.draconic) setGridData("draconicSkill2", data.draconic.split(",")[0]);
-    if (data.draconic) setGridData("draconicSkill3", data.draconic.split(",")[1]);
-    if (data.destroyer) setGridData("destroyerSkill3", data.destroyer);
-    if (data.ccw) setGridData("ccwSkill2", data.ccw);
+    if (data.opus) setImportedWeaponSkill("opusSkill2", data.opus.split(",")[0]);
+    if (data.opus) setImportedWeaponSkill("opusSkill3", data.opus.split(",")[1]);
+    if (data.ultima) setImportedWeaponSkill("ultimaSkill1", data.ultima.split(",")[0]);
+    if (data.ultima) setImportedWeaponSkill("ultimaSkill2", data.ultima.split(",")[1]);
+    if (data.ultima) setImportedWeaponSkill("ultimaSkill3", data.ultima.split(",")[2]);
+    if (data.draconic) setImportedWeaponSkill("draconicSkill2", data.draconic.split(",")[0]);
+    if (data.draconic) setImportedWeaponSkill("draconicSkill3", data.draconic.split(",")[1]);
+    if (data.destroyer) setImportedWeaponSkill("destroyerSkill3", data.destroyer);
+    if (data.ccw) setImportedWeaponSkill("ccwSkill2", data.ccw);
     if (data.class == "Soldier" && data.bullets) {
         bullets = data.bullets.split(",");
         for (let i = 0; i < bullets.length; i++) {
@@ -1788,7 +1906,21 @@ function importWikiTextV2(inputData) {
         let value = data[key];
         setGridData(`s-sub${i}`, value, { uncap: data[`u${key}`] });
     }
-    if (data["quick"]) document.querySelector(`.summon-grid div[id*="${data["quick"]}"] .quick-summon-toggle`).click();
+    if (data["quick"]) setImportedQuickSummon(data["quick"]);
+}
+
+function setImportedWeaponSkill(key, value) {
+    if (enforcePossibleGrid && !document.getElementById(key)) {
+        console.warn(`Skipped ${key}: its weapon is not equipped.`);
+        return;
+    }
+    setGridData(key, value);
+}
+
+function setImportedQuickSummon(slot) {
+    const button = document.querySelector(`.summon-grid div[id*="${slot}"] .quick-summon-toggle`);
+    if (button) button.click();
+    else console.warn(`Quick summon slot ${slot} is unavailable.`);
 }
 
 //helper function to get correct item from optionSet
@@ -2034,32 +2166,32 @@ function importURL(params) {
 
     // Selectable weapon skills
     const ccw = params.get("ccw");
-    if (ccw) setGridData("ccwSkill2", ccw);
+    if (ccw) setImportedWeaponSkill("ccwSkill2", ccw);
 
     const opus = params.get("opus");
     if (opus) {
         const opusSkills = opus.split(",");
-        if (opusSkills[0]) setGridData("opusSkill2", opusSkills[0]);
-        if (opusSkills[1]) setGridData("opusSkill3", opusSkills[1]);
+        if (opusSkills[0]) setImportedWeaponSkill("opusSkill2", opusSkills[0]);
+        if (opusSkills[1]) setImportedWeaponSkill("opusSkill3", opusSkills[1]);
     }
 
     const ulti = params.get("ulti");
     if (ulti) {
         const ultimaSkills = ulti.split(",");
-        if (ultimaSkills[0]) setGridData("ultimaSkill1", ultimaSkills[0]);
-        if (ultimaSkills[1]) setGridData("ultimaSkill2", ultimaSkills[1]);
-        if (ultimaSkills[2]) setGridData("ultimaSkill3", ultimaSkills[2]);
+        if (ultimaSkills[0]) setImportedWeaponSkill("ultimaSkill1", ultimaSkills[0]);
+        if (ultimaSkills[1]) setImportedWeaponSkill("ultimaSkill2", ultimaSkills[1]);
+        if (ultimaSkills[2]) setImportedWeaponSkill("ultimaSkill3", ultimaSkills[2]);
     }
 
     const draconic = params.get("drac");
     if (draconic) {
         const draconicSkills = draconic.split(",");
-        if (draconicSkills[0]) setGridData("draconicSkill2", draconicSkills[0]);
-        if (draconicSkills[1]) setGridData("draconicSkill3", draconicSkills[1]);
+        if (draconicSkills[0]) setImportedWeaponSkill("draconicSkill2", draconicSkills[0]);
+        if (draconicSkills[1]) setImportedWeaponSkill("draconicSkill3", draconicSkills[1]);
     }
 
     const dest = params.get("dest");
-    if (dest) setGridData("destroyerSkill3", dest);
+    if (dest) setImportedWeaponSkill("destroyerSkill3", dest);
 
     let bullets = params.get("bullet");
     if (bullets) {
@@ -2071,7 +2203,7 @@ function importURL(params) {
     }
 
     const quick = params.get("qs");
-    if (quick) document.querySelector(`.summon-grid div[id*="${quick}"] .quick-summon-toggle`).click();
+    if (quick) setImportedQuickSummon(quick);
 
     const lang = params.get("lang");
     if (lang == "jp" && !jp) toggleLang("jp");

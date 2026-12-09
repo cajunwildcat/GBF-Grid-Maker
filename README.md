@@ -10,6 +10,8 @@ Search also matches the first letters of words in English or Japanese names: for
 
 Weapon names with accented Latin letters can also be searched without accents, such as `Claiomh Solais` for "Claíomh Solais".
 
+The optional **Enforce Possible Grid** setting removes conflicting restricted weapons, character versions, and summons when enabled or when adding items. It keeps compatible selectable weapon skills when replacing a weapon, and does not restrict the support summon. The setting is saved in the browser and is disabled by default.
+
 # Repo Structure
 ## main branch
 the latest stable build of the app. no manual pushes of anything other the README should be made to this branch as of 07-05-2025. All changes to this branch should come from merges of other branches, predominantly `beta`
@@ -20,25 +22,22 @@ the predominant test build branch. all manual pushes should be made to this bran
 ## gh-pages
 the branch that hosts the github pages directory format for the app. no manual pushes should be made to this branch; all changes to the branch are done via a github action. the github action works as thus:
  1. fetches the content of every branch of the repo
- 2. the contents of the main branch are stored at the root level and any other branch (except `gh-pages`) is stored in a sub-directory named the same as the branch.
+ 2. the contents of the main branch are stored at the root level and any other branch (except `gh-pages`) is stored in a sub-directory named the same as the branch. The `tests` folder is excluded from each deployed branch.
 
 once the action is done it updates the branch after which the automatic github action for building and deploying the pages run. after which, the main branch can be used at https://cajunwildcat.github.io/GBF-Grid-Maker/ while any other branch's current version can be used by appending the branch name to the URL (eg. https://cajunwildcat.github.io/GBF-Grid-Maker/beta will be the current version of the beta branch)
 
+## Tests
+Run the tests from the repository root with Node.js:
+
+```sh
+node --test
+```
+
 # TODO:
-## High Priority:
-- Add settings button
-   - Dropdown to swap language
-   - Checkbox to show wiki import/export controls
-   - Links to bookmarklets, source repo, and twitter
-
-- Add aliases to `aliases.js` and `weights.js`
-
-- Enforce single weapon series restriction
-  - Is it really necessarily? Kinda funny to make impossible grids
+- Add more aliases to `aliases.js` and `weights.js`
 
 ## Medium Priority
 - Grid stat calc
-  - Pull weapon skill data from wiki to match weapon uncap with proper skills (opus s1)
   - Add calc support for selectable weapon skills
   - Add UI for showing per character stats
   - Re-calc weapon skills and summon auras when changing uncap

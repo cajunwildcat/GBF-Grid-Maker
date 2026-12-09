@@ -828,8 +828,9 @@ ul {
     padding: 10px;
 }
 
-li.active {
-    background-color: #d3d3d3;
+.dropdown li.active {
+    background-color: #255b76;
+    color: white;
 }
 
 .sortable-ghost {
