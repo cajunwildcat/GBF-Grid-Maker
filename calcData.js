@@ -6,7 +6,7 @@ let calcData = {
     wSkills: [],
     sSkills: [],
 };
-let enableCalcs = true;
+let enableCalcs = false;
 
 function getSkillLevelStats(levels, skillLevel) {
     return levels?.[skillLevel] ?? null;
