@@ -1,19 +1,17 @@
-const omegaMods = {
-    "Ironflame's": "Fire", "Oceansoul's": "Water", "Lifetree's": "Earth", "Stormwyrm's": "Wind", "Knightcode's":
-        "Light", "Mistfall's": "Dark"
-};
-const primalMods = { "Fire's": { element: "Fire", size: "small" }, "Water's": { element: "Water", size: "small" }, "Earth's": { element: "Earth", size: "small" }, "Wind's": { element: "Wind", size: "small" }, "Light's": { element: "Light", size: "small" }, "Dark's": { element: "Dark", size: "small" }, "Hellfire's": { element: "Fire", size: "medium" }, "Tsunami's": { element: "Water", size: "medium" }, "Mountain's": { element: "Earth", size: "medium" }, "Whirlwind's": { element: "Wind", size: "medium" }, "Thunder's": { element: "Light", size: "medium" }, "Hatred's": { element: "Dark", size: "medium" }, "Inferno's": { element: "Fire", size: "big" }, "Hoarfrost's": { element: "Water", size: "big" }, "Terra's": { element: "Earth", size: "big" }, "Ventosus's": { element: "Wind", size: "big" }, "Zion's": { element: "Light", size: "big" }, "Oblivion's": { element: "Dark", size: "big" } };
+const omegaMods = { "Ironflame's": "Fire", "Oceansoul's": "Water", "Lifetree's": "Earth", "Stormwyrm's": "Wind", "Knightcode's": "Light", "Mistfall's": "Dark" };
+const optimusMods = { "Fire's": { element: "Fire", size: "small" }, "Water's": { element: "Water", size: "small" }, "Earth's": { element: "Earth", size: "small" }, "Wind's": { element: "Wind", size: "small" }, "Light's": { element: "Light", size: "small" }, "Dark's": { element: "Dark", size: "small" }, "Hellfire's": { element: "Fire", size: "medium" }, "Tsunami's": { element: "Water", size: "medium" }, "Mountain's": { element: "Earth", size: "medium" }, "Whirlwind's": { element: "Wind", size: "medium" }, "Thunder's": { element: "Light", size: "medium" }, "Hatred's": { element: "Dark", size: "medium" }, "Inferno's": { element: "Fire", size: "big" }, "Hoarfrost's": { element: "Water", size: "big" }, "Terra's": { element: "Earth", size: "big" }, "Ventosus's": { element: "Wind", size: "big" }, "Zion's": { element: "Light", size: "big" }, "Oblivion's": { element: "Dark", size: "big" } };
+const odiousMods = {"Taboo Doomfire's": "Fire", "Taboo Allowater's": "Water", "Taboo Famishgold's": "Earth", "Taboo Dreadwind's": "Wind", "Taboo Banelight's": "Light", "Taboo Netherfell's": "Dark" }
 const gridSkillCaps = {
     //red
     "might": { cap: Number.POSITIVE_INFINITY, sortOrder: 1 },
     "omega might": { cap: Number.POSITIVE_INFINITY, sortOrder: 2 },
-    "taboo might": { cap: Number.POSITIVE_INFINITY, sortOrder: 3 },
+    "odious might": { cap: Number.POSITIVE_INFINITY, sortOrder: 3 },
     "stamina": { cap: Number.POSITIVE_INFINITY, sortOrder: 4 },
     "omega stamina": { cap: Number.POSITIVE_INFINITY, sortOrder: 5 },
-    "taboo stamina": { cap: Number.POSITIVE_INFINITY, sortOrder: 6 },
+    "odious stamina": { cap: Number.POSITIVE_INFINITY, sortOrder: 6 },
     "enmity": { cap: 800, sortOrder: 7 },
     "omega enmity": { cap: 800, sortOrder: 8 },
-    "taboo enmity": { cap: 800, sortOrder: 9 },
+    "odious enmity": { cap: 800, sortOrder: 9 },
     "ex might": { cap: Number.POSITIVE_INFINITY, sortOrder: 10 },
     "ex might (sp)": { cap: 80, sortOrder: 11 },
     "ex enmity": { cap: 800, sortOrder: 12 },
@@ -37,12 +35,12 @@ const gridSkillCaps = {
     "wind omega": { cap: 100, sortOrder: 30 },
     "light omega": { cap: 100, sortOrder: 31 },
     "dark omega": { cap: 100, sortOrder: 32 },
-    "fire taboo": { cap: 100, sortOrder: 33 },
-    "water taboo": { cap: 100, sortOrder: 34 },
-    "earth taboo": { cap: 100, sortOrder: 35 },
-    "wind taboo": { cap: 100, sortOrder: 36 },
-    "light taboo": { cap: 100, sortOrder: 37 },
-    "dark taboo": { cap: 100, sortOrder: 38 },
+    "fire odious": { cap: 100, sortOrder: 33 },
+    "water odious": { cap: 100, sortOrder: 34 },
+    "earth odious": { cap: 100, sortOrder: 35 },
+    "wind odious": { cap: 100, sortOrder: 36 },
+    "light odious": { cap: 100, sortOrder: 37 },
+    "dark odious": { cap: 100, sortOrder: 38 },
     "bonus dmg": { cap: 50, sortOrder: 39 },
     "bonus dmg (ca)": { cap: 20, sortOrder: 40 },
     //green
@@ -70,7 +68,9 @@ const gridSkillCaps = {
     "ca dmg supp": { cap: 1000000, sortOrder: 307 },
     "cb dmg": { cap: 120, sortOrder: 308 },
     "cb dmg cap": { cap: 100, sortOrder: 309 },
-    "dmg amp": { cap: Number.POSITIVE_INFINITY, sortOrder: 310 },
+    "dmg amp": { cap: 20, sortOrder: 310 },
+    "omega dmg amp": { cap: 20, sortOrder: 310 },
+    "odious dmg amp": { cap: 20, sortOrder: 310 },
     "cb dmg amp": { cap: 200, sortOrder: 311 },
     "fc dmg amp": { cap: 200, sortOrder: 312 },
     "crit amp": { cap: 20, sortOrder: 313 },
@@ -92,7 +92,7 @@ const gridSkillCaps = {
 }
 const weaponSkillData = {
     "apotheosis": {
-        "big": {
+        "big ii": {
             10: [{ value: 17, statName: "might", affects: "<element>" }, { value: 17, statName: "hp", affects: "<element>" }, { value: 1, statName: "dmg amp", affects: "<element>" }],
             15: [{ value: 20, statName: "might", affects: "<element>" }, { value: 20, statName: "hp", affects: "<element>" }, { value: 1.5, statName: "dmg amp", affects: "<element>" }],
             20: [{ value: 22, statName: "might", affects: "<element>" }, { value: 22, statName: "hp", affects: "<element>" }, { value: 1.75, statName: "dmg amp", affects: "<element>" }],
@@ -108,6 +108,17 @@ const weaponSkillData = {
         "medium": {
             10: [{ value: 15, statName: "hp", affects: "<element>" }, { value: 7.5, statName: "heal cap", affects: "<element>" }],
             15: [{ value: 17, statName: "hp", affects: "<element>" }, { value: 10, statName: "heal cap", affects: "<element>" }]
+        },
+        "medium odious": {
+            10: [{ value: 18, statName: "hp", affects: "<element>" }, { value: 9, statName: "heal cap", affects: "<element>" }],
+            15: [{ value: 20.4, statName: "hp", affects: "<element>" }, { value: 12, statName: "heal cap", affects: "<element>" }]
+        },
+    },
+
+    "bastion": {
+        "big odious": {
+            10: [{ value: (i) => EnmityFormula(i.hp, 12), statName: "odious enmity", affects: "<element>" }, { value: (i) => GarrisonFormula(i.hp, 12), statName: "def", affects: "<element>" }],
+            15: [{ value: (i) => EnmityFormula(i.hp, 15), statName: "odious enmity", affects: "<element>" }, { value: (i) => GarrisonFormula(i.hp, 15), statName: "def", affects: "<element>" }]
         },
     },
 
@@ -144,6 +155,10 @@ const weaponSkillData = {
             20: [{ value: 16, statName: "might", affects: "<element>" }, { value: 7.5, statName: "crit", affects: "<element>" }],
             25: [{ value: 17.5, statName: "might", affects: "<element>" }, { value: 8.5, statName: "crit", affects: "<element>" }]
         },
+        "medium odious": {
+            10: [{ value: 14.4, statName: "odious might", affects: "<element>" }, { value: 6, statName: "crit", affects: "<element>" }],
+            15: [{ value: 17.4, statName: "odious might", affects: "<element>" }, { value: 7.8, statName: "crit", affects: "<element>" }]
+        },
         "big": {
             10: [{ value: 15, statName: "might", affects: "<element>" }, { value: 8, statName: "crit", affects: "<element>" }],
             15: [{ value: 18, statName: "might", affects: "<element>" }, { value: 10, statName: "crit", affects: "<element>" }],
@@ -159,6 +174,10 @@ const weaponSkillData = {
         "big": {
             10: [{ value: 80000, statName: "ca dmg supp", affects: "<element>" }],
             15: [{ value: 105000, statName: "ca dmg supp", affects: "<element>" }]
+        },
+        "big odious": {
+            10: [{ value: 96000, statName: "ca dmg supp", affects: "<element>" }],
+            15: [{ value: 126000, statName: "ca dmg supp", affects: "<element>" }]
         }
     },
     "crux unboostable": [
@@ -214,11 +233,22 @@ const weaponSkillData = {
         },
     },
 
+    "empowerment": {
+        "big odious": {
+            10: [{ value: 1.2, statName: "odious dmg amp", affects: "<element>" }],
+            15: [{ value: 1.8, statName: "odious dmg amp", affects: "<element>" }]
+        },
+    },
+
     "enmity": {
         "small": {
             10: [{value: (i) => EnmityFormula(i.hp, 6), statName: "enmity", affects: "<element>"}],
             15: [{value: (i) => EnmityFormula(i.hp, 7), statName: "enmity", affects: "<element>"}],
             20: [{value: (i) => EnmityFormula(i.hp, 7.5), statName: "enmity", affects: "<element>"}],
+        },
+        "small odious": {
+            10: [{ value: (i) => EnmityFormula(i.hp, 7.2), statName: "odious enmity", affects: "<element>" }],
+            15: [{ value: (i) => EnmityFormula(i.hp, 8.4), statName: "odious enmity", affects: "<element>" }]
         },
         "medium": {
             10: [{value: (i) => EnmityFormula(i.hp, 8), statName: "enmity", affects: "<element>"}],
@@ -230,7 +260,7 @@ const weaponSkillData = {
             20: [{value: (i) => EnmityFormula(i.hp, 13.5), statName: "enmity", affects: "<element>"}],
             25: [{value: (i) => EnmityFormula(i.hp, 14.5), statName: "enmity", affects: "<element>"}],
         },
-        "masssive": {
+        "massive": {
             15: [{value: (i) => EnmityFormula(i.hp, 18.75), statName: "enmity", affects: "<element>"}],
         },
     },
@@ -252,30 +282,46 @@ const weaponSkillData = {
             15: [{ value: 2.9, statName: "ta", affects: "<element>" }, { value: 14.5, statName: "might", affects: "<element>" }],
             20: [{ value: 3.65, statName: "ta", affects: "<element>" }, { value: 16, statName: "might", affects: "<element>" }]
         },
+        "medium odious": {
+            10: [{ value: 14.4, statName: "odious might", affects: "<element>" }, { value: 2.58, statName: "ta", affects: "<element>" }],
+            15: [{ value: 17.4, statName: "odious might", affects: "<element>" }, { value: 3.48, statName: "ta", affects: "<element>" }]
+        },
         "big": {
-            10: [{ value: 3.45, statNameName: "ta", affects: "<element>" }, { value: 15, statName: "might", affects: "<element>" }],
+            10: [{ value: 3.45, statName: "ta", affects: "<element>" }, { value: 15, statName: "might", affects: "<element>" }],
             15: [{ value: 4.2, statName: "ta", affects: "<element>" }, { value: 18, statName: "might", affects: "<element>" }]
+        },
+        "big odious": {
+            10: [{ value: 18, statName: "odious might", affects: "<element>" }, { value: 4.14, statName: "ta", affects: "<element>" }],
+            15: [{ value: 21.6, statName: "odious might", affects: "<element>" }, { value: 5.04, statName: "ta", affects: "<element>" }]
         }
     },
 
     "garrison": {
         "small": {
-            10: [{ value: 6, statName: "def", affects: "<element>" }],
-            15: [{ value: 7, statName: "def", affects: "<element>" }]
+            10: [{ value: (i) => GarrisonFormula(i.hp, 6), statName: "def", affects: "<element>" }],
+            15: [{ value: (i) => GarrisonFormula(i.hp, 7), statName: "def", affects: "<element>" }]
         },
         "medium": {
-            10: [{ value: 8, statName: "def", affects: "<element>" }],
-            15: [{ value: 10, statName: "def", affects: "<element>" }],
-            20: [{ value: 11, statName: "def", affects: "<element>" }]
+            10: [{ value: (i) => GarrisonFormula(i.hp, 8), statName: "def", affects: "<element>" }],
+            15: [{ value: (i) => GarrisonFormula(i.hp, 10), statName: "def", affects: "<element>" }],
+            20: [{ value: (i) => GarrisonFormula(i.hp, 11), statName: "def", affects: "<element>" }]
         },
         "big": {
-            10: [{ value: 10, statNameName: "def", affects: "<element>" }],
-            15: [{ value: 12.5, statName: "def", affects: "<element>" }],
-            20: [{ value: 13.5, statName: "def", affects: "<element>" }]
+            10: [{ value: (i) => GarrisonFormula(i.hp, 10), statName: "def", affects: "<element>" }],
+            15: [{ value: (i) => GarrisonFormula(i.hp, 12.5), statName: "def", affects: "<element>" }],
+            20: [{ value: (i) => GarrisonFormula(i.hp, 13.5), statName: "def", affects: "<element>" }]
+        },
+        "big odious": {
+            10: [{ value: (i) => GarrisonFormula(i.hp, 12), statName: "def", affects: "<element>" }],
+            15: [{ value: (i) => GarrisonFormula(i.hp, 15), statName: "def", affects: "<element>" }]
         }
     },
 
     "glory": {
+        "medium odious": {
+            10: [{ value: 8.4, statName: "ca dmg", affects: "<element>" }, { value: 4.2, statName: "ca dmg cap", affects: "<element>" }, { value: 10.8, statName: "cb dmg", affects: "<element>" }, { value: 4.2, statName: "cb dmg cap", affects: "<element>" }],
+            15: [{ value: 11.4, statName: "ca dmg", affects: "<element>" }, { value: 6, statName: "ca dmg cap", affects: "<element>" }, { value: 13.2, statName: "cb dmg", affects: "<element>" }, { value: 6, statName: "cb dmg cap", affects: "<element>" }]
+        },
         "medium": {
             10: [{ value: 7, statName: "ca dmg", affects: "<element>" }, { value: 3.5, statName: "ca dmg cap", affects: "<element>" }, { value: 9, statName: "cb dmg", affects: "<element>" }, { value: 3.5, statName: "cb dmg cap", affects: "<element>" }],
             15: [{ value: 9.5, statName: "ca dmg", affects: "<element>" }, { value: 5, statName: "ca dmg cap", affects: "<element>" }, { value: 11, statName: "cb dmg", affects: "<element>" }, { value: 5, statName: "cb dmg cap", affects: "<element>" }]
@@ -316,7 +362,7 @@ const weaponSkillData = {
             15: [{ value: 10, statName: "heal cap", affects: "<element>" }]
         },
         "big": {
-            10: [{ value: 10, statNameName: "heal cap", affects: "<element>" }],
+            10: [{ value: 10, statName: "heal cap", affects: "<element>" }],
             15: [{ value: 15, statName: "heal cap", affects: "<element>" }],
             20: [{ value: 17.5, statName: "heal cap", affects: "<element>" }]
         }
@@ -363,6 +409,10 @@ const weaponSkillData = {
         "big ii": {
             20: [{ value: 22, statName: "hp", affects: "<element>" }, { value: 22, statName: "might", affects: "<element>" }],
         },
+        "big ii odious": {
+            10: [{ value: 20.4, statName: "odious might", affects: "<element>" }, { value: 20.4, statName: "hp", affects: "<element>" }],
+            15: [{ value: 24, statName: "odious might", affects: "<element>" }, { value: 24, statName: "hp", affects: "<element>" }]
+        },
     },
 
     "might": {
@@ -371,26 +421,12 @@ const weaponSkillData = {
             15: [{ value: 12, statName: "might", affects: "<element>" }],
             20: [{ value: 13, statName: "might", affects: "<element>" }]
         },
-        "small omega": {
-            10: [{ value: 10, statName: "might", affects: "<element>" }],
-            15: [{ value: 12.5, statName: "might", affects: "<element>" }]
-        },
         "medium": {
             10: [{ value: 12, statName: "might", affects: "<element>" }],
             15: [{ value: 14.5, statName: "might", affects: "<element>" }],
             20: [{ value: 16, statName: "might", affects: "<element>" }]
         },
-        "medium omega": {
-            10: [{ value: 12, statName: "might", affects: "<element>" }],
-            15: [{ value: 14.5, statName: "might", affects: "<element>" }],
-            20: [{ value: 16, statName: "might", affects: "<element>" }]
-        },
         "big": {
-            10: [{ value: 15, statName: "might", affects: "<element>" }],
-            15: [{ value: 18, statName: "might", affects: "<element>" }],
-            20: [{ value: 20, statName: "might", affects: "<element>" }]
-        },
-        "big omega": {
             10: [{ value: 15, statName: "might", affects: "<element>" }],
             15: [{ value: 18, statName: "might", affects: "<element>" }],
             20: [{ value: 20, statName: "might", affects: "<element>" }]
@@ -431,7 +467,18 @@ const weaponSkillData = {
         },
     },
 
+    "pact": {
+        "big odious": {
+            10: [{ value: 6500, statName: "dmg supp", affects: "<element>" }],
+            15: [{ value: 7000, statName: "dmg supp", affects: "<element>" }]
+        },
+    },
+
     "precocity": {
+        "medium odious": {
+            10: [{ value: 6, statName: "crit", affects: "<element>" }, { value: 9, statName: "heal cap", affects: "<element>" }],
+            15: [{ value: 7.8, statName: "crit", affects: "<element>" }, { value: 12, statName: "heal cap", affects: "<element>" }]
+        },
         "medium": {
             10: [{ value: 5, statName: "crit", affects: "<element>" }, { value: 7.5, statName: "heal cap", affects: "<element>" }],
             15: [{ value: 6.5, statName: "crit", affects: "<element>" }, { value: 10, statName: "heal cap", affects: "<element>" }]
@@ -458,6 +505,31 @@ const weaponSkillData = {
         },
     },
 
+    "progression": {
+        "medium": {
+            10: [{ value: (i) => ProgressionFormula(i.turn, 0.7), statName: "ele atk (prog)", affects: "<element>" }],
+            15: [{ value: (i) => ProgressionFormula(i.turn, 0.8), statName: "ele atk (prog)", affects: "<element>" }],
+            20: [{ value: (i) => ProgressionFormula(i.turn, 1), statName: "ele atk (prog)", affects: "<element>" }]
+        },
+        "big": {
+            10: [{ value: (i) => ProgressionFormula(i.turn, 1), statName: "ele atk (prog)", affects: "<element>" }],
+            15: [{ value: (i) => ProgressionFormula(i.turn, 1.2), statName: "ele atk (prog)", affects: "<element>" }],
+            20: [{ value: (i) => ProgressionFormula(i.turn, 1.5), statName: "ele atk (prog)", affects: "<element>" }],
+            25: [{ value: (i) => ProgressionFormula(i.turn, 1.8), statName: "ele atk (prog)", affects: "<element>" }]
+        },
+        "big odious": {
+            10: [{ value: (i) => ProgressionFormula(i.turn, 1.2, 15), maxValue: 15, statName: "ele atk (prog)", affects: "<element>" }],
+            15: [{ value: (i) => ProgressionFormula(i.turn, 1.44, 15), maxValue: 15, statName: "ele atk (prog)", affects: "<element>" }]
+        },
+    },
+
+    "puncturing": {
+        "small odious": {
+            10: [{ value: 0.8, statName: "def ignore", affects: "<element>" }],
+            15: [{ value: 1, statName: "def ignore", affects: "<element>" }]
+        },
+    },
+
     "restraint": {
         "small": {
             10: [{ value: 2.2, statName: "da", affects: "<element>" }, { value: 2, statName: "crit", affects: "<element>" }],
@@ -470,6 +542,10 @@ const weaponSkillData = {
     },
 
     "sapience": {
+        "small odious": {
+            10: [{ value: 1.62, statName: "ta", affects: "<element>" }, { value: 6, statName: "heal cap", affects: "<element>" }],
+            15: [{ value: 2.4, statName: "ta", affects: "<element>" }, { value: 9, statName: "heal cap", affects: "<element>" }]
+        },
         "medium": {
             10: [{ value: 2.15, statName: "ta", affects: "<element>" }, { value: 7.5, statName: "heal cap", affects: "<element>" }],
             15: [{ value: 2.9, statName: "ta", affects: "<element>" }, { value: 10, statName: "heal cap", affects: "<element>" }]
@@ -477,6 +553,10 @@ const weaponSkillData = {
     },
 
     "sentence": {
+        "medium odious": {
+            10: [{ value: 8.4, statName: "ca dmg", affects: "<element>" }, { value: 4.2, statName: "ca dmg cap", affects: "<element>" }],
+            15: [{ value: 11.4, statName: "ca dmg", affects: "<element>" }, { value: 6, statName: "ca dmg cap", affects: "<element>" }]
+        },
         "small": {
             10: [{ value: 5, statName: "ca dmg", affects: "<element>" }, { value: 2, statName: "ca dmg cap", affects: "<element>" }],
             15: [{ value: 7.5, statName: "ca dmg", affects: "<element>" }, { value: 3, statName: "ca dmg cap", affects: "<element>" }]
@@ -520,6 +600,10 @@ const weaponSkillData = {
     },
 
     "tempering": {
+        "medium odious": {
+            10: [{ value: 3.84, statName: "skill dmg cap", affects: "<element>" }, { value: 18000, statName: "skill dmg supp", affects: "<element>" }],
+            15: [{ value: 5.4, statName: "skill dmg cap", affects: "<element>" }, { value: 21600, statName: "skill dmg supp", affects: "<element>" }]
+        },
         "small": {
             10: [{ value: 2.5, statName: "skill dmg cap", affects: "<element>" }, { value: 10000, statName: "skill dmg supp", affects: "<element>" }],
             15: [{ value: 3.5, statName: "skill dmg cap", affects: "<element>" }, { value: 12500, statName: "skill dmg supp", affects: "<element>" }]
@@ -535,6 +619,14 @@ const weaponSkillData = {
     },
 
     "trium": {
+        "small odious": {
+            10: [{ value: 3, statName: "ta", affects: "<element>" }, { value: 3, statName: "da", affects: "<element>" }],
+            15: [{ value: 4.2, statName: "ta", affects: "<element>" }, { value: 4.2, statName: "da", affects: "<element>" }]
+        },
+        "medium odious": {
+            10: [{ value: 4.2, statName: "ta", affects: "<element>" }, { value: 4.2, statName: "da", affects: "<element>" }],
+            15: [{ value: 6, statName: "ta", affects: "<element>" }, { value: 6, statName: "da", affects: "<element>" }]
+        },
         "small": {
             10: [{ value: 2.5, statName: "ta", affects: "<element>" }, { value: 2.5, statName: "da", affects: "<element>" }],
             15: [{ value: 3.5, statName: "ta", affects: "<element>" }, { value: 3.5, statName: "da", affects: "<element>" }]
@@ -560,6 +652,10 @@ const weaponSkillData = {
     },
 
     "tyranny": {
+        "big odious": {
+            10: [{ value: 18, statName: "odious might", affects: "<element>" }, { value: 10, statName: "hp cut", affects: "<element>", unboosted: true }],
+            15: [{ value: 21.6, statName: "odious might", affects: "<element>" }, { value: 10, statName: "hp cut", affects: "<element>", unboosted: true }]
+        },
         "big": {
             10: [{ value: 15, statName: "might", affects: "<element>" }, { value: 10, statName: "hp cut", affects: "<element>", unboosted: true }],
             15: [{ value: 18, statName: "might", affects: "<element>" }, { value: 10, statName: "hp cut", affects: "<element>", unboosted: true }],
@@ -611,14 +707,17 @@ const weaponSkillData = {
         "small odious": {
             10: [{ value: (i) => StaminaFormula(i.hp, "small", 10, 79.1), statName: "odious stamina", affects: "<element>"}],
             15: [{ value: (i) => StaminaFormula(i.hp, "small", 15, 79.1), statName: "odious stamina", affects: "<element>"}],
-            20: [{ value: (i) => StaminaFormula(i.hp, "small", 20, 79.1), statName: "odious stamina", affects: "<element>"}],
-            25: [{ value: (i) => StaminaFormula(i.hp, "small", 25, 79.1), statName: "odious stamina", affects: "<element>"}],
         },
         "big odious": {
             10: [{ value: (i) => StaminaFormula(i.hp, "big", 10, 53.5), statName: "odious stamina", affects: "<element>"}],
             15: [{ value: (i) => StaminaFormula(i.hp, "big", 15, 53.5), statName: "odious stamina", affects: "<element>"}],
-            20: [{ value: (i) => StaminaFormula(i.hp, "big", 20, 53.5), statName: "odious stamina", affects: "<element>"}],
-            25: [{ value: (i) => StaminaFormula(i.hp, "big", 25, 53.5), statName: "odious stamina", affects: "<element>"}],
+        },
+    },
+
+    "verve": {
+        "medium": {
+            10: [{ value: 15, statName: "hp", affects: "<element>" }, { value: (i) => StaminaFormula(i.hp, "medium", 10, 65), statName: "stamina", affects: "<element>" }],
+            15: [{ value: 17, statName: "hp", affects: "<element>" }, { value: (i) => StaminaFormula(i.hp, "medium", 15, 65), statName: "stamina", affects: "<element>" }]
         },
     },
 
@@ -649,6 +748,15 @@ const weaponSkillData = {
     },
     /// Uniques
     //exaltos
+    "Odious Exalto Ardendi": [
+        { value: 25, statName: "fire odious", aura: "Taboo Doomfire's" }
+    ],
+    "Odious Exalto Aquae": [
+        { value: 25, statName: "water odious", aura: "Taboo Allowater's" }
+    ],
+    "Odious Exalto Caliginis": [
+        { value: 25, statName: "dark odious", aura: "Taboo Netherfell's" }
+    ],
     "Omega Exalto Ardendi": [
         { value: 20, statName: "fire omega", aura: "Ironflame's" }
     ],
@@ -959,4 +1067,14 @@ function EnmityFormula(hp, coef) {
     let invhp = (100 - hp) / 100;
     let res = coef * ((1 + 2 * invhp) * invhp);
     return Math.round(res * 10000) / 10000;
+}
+
+function GarrisonFormula(hp, coef) {
+    let invhp = (100 - hp) / 100;
+    let res = coef * (-Math.pow(invhp, 3) + 4 * invhp);
+    return Math.round(res * 10000) / 10000;
+}
+
+function ProgressionFormula(turn, value, limit = Number.POSITIVE_INFINITY) {
+    return Math.min(value * turn, limit);
 }
