@@ -2076,12 +2076,128 @@ function importURL(params) {
     const lang = params.get("lang");
     if (lang == "jp" && !jp) toggleLang("jp");
 
-    //TODO: figure out a way to wait for all images to load instead of set delay
     const image = params.get("image");
-    if (image) setTimeout(() => document.querySelector("#copy-image-button").click(), 1000);
+    if (image) document.querySelector("#copy-image-button").click();
+}
+
+async function waitForGridImages(root) {
+    const backgrounds = new Map();
+    const loadedImages = new WeakMap();
+    const listeners = new Set();
+    let timer;
+    const timeout = new Promise(resolve => {
+        timer = setTimeout(() => resolve(false), 20000);
+    });
+
+    function waitForImage(img) {
+        return new Promise((resolve, reject) => {
+            const cleanup = () => {
+                img.removeEventListener("load", finish);
+                img.removeEventListener("error", finish);
+                listeners.delete(cleanup);
+            };
+            const finish = () => {
+                cleanup();
+                if (img.complete && img.naturalWidth > 0) resolve();
+                else reject(new Error(`Failed to load image: ${img.currentSrc || img.src}`));
+            };
+            listeners.add(cleanup);
+            img.addEventListener("load", finish);
+            img.addEventListener("error", finish);
+            if (img.complete) finish();
+        });
+    }
+
+    function collectImages() {
+        const images = [];
+        const urls = new Map();
+        function visit(element) {
+            const style = getComputedStyle(element);
+            if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return;
+            if (element instanceof HTMLImageElement && (element.currentSrc || element.src)) images.push(element);
+            for (const match of style.backgroundImage.matchAll(/url\(["']?(.*?)["']?\)/g)) {
+                if (!urls.has(match[1])) urls.set(match[1], []);
+                urls.get(match[1]).push(element);
+            }
+            for (const child of element.children) visit(child);
+        }
+        visit(root);
+        return { images, urls };
+    }
+
+    try {
+        while (true) {
+            const { images, urls } = collectImages();
+            const pending = [];
+            for (const img of images) {
+                const src = img.currentSrc || img.src;
+                if (loadedImages.get(img) !== src) {
+                    pending.push(waitForImage(img).then(() => loadedImages.set(img, src)));
+                }
+            }
+            for (const url of urls.keys()) {
+                if (!backgrounds.has(url)) {
+                    const img = new Image();
+                    img.src = url;
+                    const background = { loaded: false };
+                    background.promise = waitForImage(img).then(() => { background.loaded = true; });
+                    backgrounds.set(url, background);
+                    pending.push(background.promise);
+                }
+            }
+            if (pending.length === 0) return null;
+            if (!await Promise.race([Promise.all(pending).then(() => true), timeout])) {
+                const current = collectImages();
+                return {
+                    images: new Set(current.images.filter(img => loadedImages.get(img) !== (img.currentSrc || img.src))),
+                    backgrounds: new Map([...current.urls].filter(([url]) => !backgrounds.get(url)?.loaded))
+                };
+            }
+        }
+    } finally {
+        clearTimeout(timer);
+        for (const cleanup of listeners) cleanup();
+    }
+}
+
+async function captureGrid(root, missingImages) {
+    const changedBackgrounds = new Map();
+    if (missingImages) {
+        // SnapDOM would otherwise wait again for timed-out background images.
+        for (const [url, elements] of missingImages.backgrounds) {
+            for (const element of elements) {
+                if (!changedBackgrounds.has(element)) {
+                    changedBackgrounds.set(element, {
+                        value: element.style.getPropertyValue("background-image"),
+                        priority: element.style.getPropertyPriority("background-image"),
+                        computed: getComputedStyle(element).backgroundImage
+                    });
+                }
+                const saved = changedBackgrounds.get(element);
+                saved.computed = saved.computed.replace(/url\(["']?(.*?)["']?\)/g, (match, imageUrl) => imageUrl === url ? "none" : match);
+            }
+        }
+        for (const [element, saved] of changedBackgrounds) {
+            element.style.setProperty("background-image", saved.computed, "important");
+            saved.applied = element.style.getPropertyValue("background-image");
+        }
+    }
+    try {
+        return await snapdom(root, missingImages ? { filter: element => !missingImages.images.has(element) } : undefined);
+    } finally {
+        for (const [element, saved] of changedBackgrounds) {
+            if (element.style.getPropertyValue("background-image") === saved.applied) {
+                if (saved.value) element.style.setProperty("background-image", saved.value, saved.priority);
+                else element.style.removeProperty("background-image");
+            }
+        }
+    }
 }
 
 async function generateImage() {
+    const button = document.querySelector("#grid-controls #copy-image-button");
+    if (button.disabled) return;
+    button.disabled = true;
     hideDropdown();
     const hideForImage = `.quick-summon-toggle[data-toggled="false"], 
         .c-awakening[data-awk="balanced"],
@@ -2096,13 +2212,33 @@ async function generateImage() {
         await (() => { return new Promise((res) => setTimeout(() => res(), 500)) })()
     }
 
+    let result, png, missingImages;
+    try {
+        const grid = document.querySelector("#team-spread");
+        missingImages = await waitForGridImages(grid);
+        result = await captureGrid(grid, missingImages);
+        png = await result.toPng();
+    } catch (error) {
+        console.error("Could not generate grid image:", error);
+        alert(jp ? "画像の読み込みまたは作成に失敗しました。接続を確認してページを再読み込みしてください。" : "Failed to load or generate the image. Check your connection and reload the page.");
+        [...document.querySelectorAll(hideForImage)].forEach(e => {
+            e.style.opacity = "";
+        });
+        button.disabled = false;
+        return;
+    }
+    button.disabled = false;
     const popup = document.createElement("div");
     popup.classList.add("popup")
     popup.id = "image-popup";
     document.body.append(popup);
-    const result = await snapdom(document.querySelector("#team-spread"));
-    const png = await result.toPng();
     popup.append(png);
+    if (missingImages) {
+        const warning = document.createElement("div");
+        warning.style.color = "white";
+        warning.textContent = jp ? "画像の読み込みがタイムアウトしたため、一部が表示されていない可能性があります。" : "Some images may be missing because loading timed out.";
+        popup.append(warning);
+    }
     popup.innerHTML += `<div style='display:flex; gap: 1em;'>
         <button class='ui-button' id='copy-image-button' data-enlabel="Copy To Clipboard" data-jplabel="コピー(クリップボード)"></button>
         <button class='ui-button' id='download-image-button' data-enlabel="Download" data-jplabel="ダウンロード">Download</button>
@@ -2129,9 +2265,9 @@ async function generateImage() {
         }
     }
     popup.querySelector("#download-image-parts-button").onclick = async () => {
-        const team = await snapdom(document.querySelector(".team-container"));
-        const weapon = await snapdom(document.querySelector("#weapons-container"));
-        const summon = await snapdom(document.querySelector(".summon-grid"));
+        const team = await captureGrid(document.querySelector(".team-container"), missingImages);
+        const weapon = await captureGrid(document.querySelector("#weapons-container"), missingImages);
+        const summon = await captureGrid(document.querySelector(".summon-grid"), missingImages);
         await team.download({ format: "png", filename: "characters.png" });
         await weapon.download({ format: "png", filename: "weapons.png" });
         await summon.download({ format: "png", filename: "summons.png" });
