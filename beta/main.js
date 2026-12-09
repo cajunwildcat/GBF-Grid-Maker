@@ -2139,18 +2139,31 @@ async function waitForGridImages(root) {
                 if (!backgrounds.has(url)) {
                     const img = new Image();
                     img.src = url;
-                    const background = { loaded: false };
+                    const background = { loaded: false, image: img };
                     background.promise = waitForImage(img).then(() => { background.loaded = true; });
                     backgrounds.set(url, background);
                     pending.push(background.promise);
                 }
             }
-            if (pending.length === 0) return null;
-            if (!await Promise.race([Promise.all(pending).then(() => true), timeout])) {
+            const timedOut = pending.length > 0 && !await Promise.race([Promise.all(pending).then(() => true), timeout]);
+            if (pending.length === 0 || timedOut) {
                 const current = collectImages();
+                const embeddedBackgrounds = new Map();
+                for (const [url, elements] of current.urls) {
+                    const background = backgrounds.get(url);
+                    if (background?.loaded && new URL(url, document.baseURI).origin === location.origin) {
+                        const canvas = document.createElement("canvas");
+                        canvas.width = background.image.naturalWidth;
+                        canvas.height = background.image.naturalHeight;
+                        canvas.getContext("2d").drawImage(background.image, 0, 0);
+                        embeddedBackgrounds.set(url, { elements, data: canvas.toDataURL() });
+                    }
+                }
                 return {
+                    timedOut,
                     images: new Set(current.images.filter(img => loadedImages.get(img) !== (img.currentSrc || img.src))),
-                    backgrounds: new Map([...current.urls].filter(([url]) => !backgrounds.get(url)?.loaded))
+                    backgrounds: new Map([...current.urls].filter(([url]) => !backgrounds.get(url)?.loaded)),
+                    embeddedBackgrounds
                 };
             }
         }
@@ -2160,12 +2173,17 @@ async function waitForGridImages(root) {
     }
 }
 
-async function captureGrid(root, missingImages) {
+async function captureGrid(root, imageState) {
     const changedBackgrounds = new Map();
-    if (missingImages) {
-        // SnapDOM would otherwise wait again for timed-out background images.
-        for (const [url, elements] of missingImages.backgrounds) {
+    if (imageState) {
+        // Avoid SnapDOM re-fetching local or timed-out backgrounds during capture.
+        const replacements = [
+            ...[...imageState.backgrounds].map(([url, elements]) => ({ url, elements, replacement: "none" })),
+            ...[...imageState.embeddedBackgrounds].map(([url, { elements, data }]) => ({ url, elements, replacement: `url("${data}")` }))
+        ];
+        for (const { url, elements, replacement } of replacements) {
             for (const element of elements) {
+                if (!root.contains(element)) continue;
                 if (!changedBackgrounds.has(element)) {
                     changedBackgrounds.set(element, {
                         value: element.style.getPropertyValue("background-image"),
@@ -2174,7 +2192,7 @@ async function captureGrid(root, missingImages) {
                     });
                 }
                 const saved = changedBackgrounds.get(element);
-                saved.computed = saved.computed.replace(/url\(["']?(.*?)["']?\)/g, (match, imageUrl) => imageUrl === url ? "none" : match);
+                saved.computed = saved.computed.replace(/url\(["']?(.*?)["']?\)/g, (match, imageUrl) => imageUrl === url ? replacement : match);
             }
         }
         for (const [element, saved] of changedBackgrounds) {
@@ -2183,7 +2201,7 @@ async function captureGrid(root, missingImages) {
         }
     }
     try {
-        return await snapdom(root, missingImages ? { filter: element => !missingImages.images.has(element) } : undefined);
+        return await snapdom(root, { filter: element => !imageState.images.has(element) });
     } finally {
         for (const [element, saved] of changedBackgrounds) {
             if (element.style.getPropertyValue("background-image") === saved.applied) {
@@ -2207,16 +2225,31 @@ async function generateImage() {
     [...document.querySelectorAll(hideForImage)].forEach(e => {
         e.style.opacity = 0;
     });
-    if ((!teamData.wp10 && !teamData.wp11 && !teamData.wp12) && !getSetLocalStorage("extra-collapsed")) {
+    const extraGrid = document.querySelector("#weapon-grid-extra");
+    const overflow = extraGrid.querySelector(".overflow-wrapper");
+    const transitions = [extraGrid, overflow].map(element => ({
+        element,
+        value: element.style.getPropertyValue("transition"),
+        priority: element.style.getPropertyPriority("transition")
+    }));
+    transitions.forEach(({ element }) => element.style.setProperty("transition", "none", "important"));
+    // Finish any ongoing toggle before choosing the layout for the capture.
+    extraGrid.getBoundingClientRect();
+    const shouldCollapse = !teamData.wp10 && !teamData.wp11 && !teamData.wp12;
+    if (extraGrid.classList.contains("collapsed") !== shouldCollapse) {
         document.querySelector("#collapse-extra-grid-button").click();
-        await (() => { return new Promise((res) => setTimeout(() => res(), 500)) })()
     }
+    extraGrid.getBoundingClientRect();
+    transitions.forEach(({ element, value, priority }) => {
+        if (value) element.style.setProperty("transition", value, priority);
+        else element.style.removeProperty("transition");
+    });
 
-    let result, png, missingImages;
+    let result, png, imageState;
     try {
         const grid = document.querySelector("#team-spread");
-        missingImages = await waitForGridImages(grid);
-        result = await captureGrid(grid, missingImages);
+        imageState = await waitForGridImages(grid);
+        result = await captureGrid(grid, imageState);
         png = await result.toPng();
     } catch (error) {
         console.error("Could not generate grid image:", error);
@@ -2233,7 +2266,7 @@ async function generateImage() {
     popup.id = "image-popup";
     document.body.append(popup);
     popup.append(png);
-    if (missingImages) {
+    if (imageState.timedOut) {
         const warning = document.createElement("div");
         warning.style.color = "white";
         warning.textContent = jp ? "画像の読み込みがタイムアウトしたため、一部が表示されていない可能性があります。" : "Some images may be missing because loading timed out.";
@@ -2265,9 +2298,9 @@ async function generateImage() {
         }
     }
     popup.querySelector("#download-image-parts-button").onclick = async () => {
-        const team = await captureGrid(document.querySelector(".team-container"), missingImages);
-        const weapon = await captureGrid(document.querySelector("#weapons-container"), missingImages);
-        const summon = await captureGrid(document.querySelector(".summon-grid"), missingImages);
+        const team = await captureGrid(document.querySelector(".team-container"), imageState);
+        const weapon = await captureGrid(document.querySelector("#weapons-container"), imageState);
+        const summon = await captureGrid(document.querySelector(".summon-grid"), imageState);
         await team.download({ format: "png", filename: "characters.png" });
         await weapon.download({ format: "png", filename: "weapons.png" });
         await summon.download({ format: "png", filename: "summons.png" });
