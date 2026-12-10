@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function createSearch() {
+function createSearch(gridButtons = []) {
     const listeners = {};
     const searchInput = {
         value: "",
@@ -26,7 +26,7 @@ function createSearch() {
     const dropdown = { style: {}, offsetHeight: 120 };
     const document = {
         getElementById(id) { return { dropdown, searchInput, optionsList }[id]; },
-        querySelectorAll() { return []; },
+        querySelectorAll(selector) { return selector === ".grid-input" ? gridButtons : []; },
         addEventListener() {},
         createElement() {
             const handlers = {};
@@ -93,6 +93,44 @@ function createSearch() {
         scrollTop() { return optionsList.scrollTop; }
     };
 }
+
+test("middle-clicking populated wiki-linked slots suppresses auto-scroll and opens the correct page", () => {
+    const buttons = ["classes", "characters", "weapons", "summons", "skills"].map(type => ({
+        dataset: { options: type, itemId: "1" },
+        classList: { contains() { return false; } },
+        handlers: {},
+        addEventListener(type, handler) { this.handlers[type] = handler; }
+    }));
+    const { context } = createSearch(buttons);
+    const opened = [];
+    context.window.open = (...args) => opened.push(args);
+    vm.runInContext(`
+        teamData.mc = "Test Class";
+        characters = { 1: { pageName: "Test Character" } };
+        weapons = { 1: { pageName: "Test Weapon" } };
+        summons = { 1: { pageName: "Test Summon" } };
+    `, context);
+
+    function mouse(button, type, mouseButton) {
+        let prevented = false;
+        button.handlers[type]({ button: mouseButton, preventDefault() { prevented = true; } });
+        return prevented;
+    }
+
+    for (const [index, page] of ["Test Class", "Test Character", "Test Weapon", "Test Summon"].entries()) {
+        const button = buttons[index];
+        assert.equal(mouse(button, "mousedown", 0), false);
+        assert.equal(mouse(button, "mousedown", 2), false);
+        assert.equal(mouse(button, "mousedown", 1), true);
+        mouse(button, "auxclick", 1);
+        assert.deepEqual(opened.pop(), [`https://gbf.wiki/${page}`, "_blank"]);
+    }
+    assert.equal(mouse(buttons[4], "mousedown", 1), false);
+    buttons[0].dataset.itemId = "";
+    assert.equal(mouse(buttons[0], "mousedown", 1), false);
+    mouse(buttons[0], "auxclick", 1);
+    assert.equal(opened.length, 0);
+});
 
 test("selecting a weapon skill restores focus without opening its tooltip", () => {
     const search = createSearch();

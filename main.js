@@ -386,6 +386,13 @@ function setupButtonSearch() {
         button.addEventListener('click', (event) => gridInputClick(event));
 
         // middle clicks - opens wiki page
+        button.addEventListener("mousedown", (event) => {
+            if (event.button === 1 && button.dataset.itemId &&
+                ["classes", "characters", "weapons", "summons"].includes(button.dataset.options)) {
+                // Chrome's auto-scroll otherwise consumes the middle click.
+                event.preventDefault();
+            }
+        });
         button.addEventListener("auxclick", (event) => {
             event.preventDefault();
 
