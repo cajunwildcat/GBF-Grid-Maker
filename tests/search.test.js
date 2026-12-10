@@ -29,6 +29,7 @@ function createSearch() {
         querySelectorAll() { return []; },
         addEventListener() {},
         createElement() {
+            const handlers = {};
             return {
                 classList: {
                     active: false,
@@ -39,7 +40,8 @@ function createSearch() {
                     return { top, bottom: top + 20 };
                 },
                 setAttribute() {},
-                addEventListener() {}
+                addEventListener(type, handler) { handlers[type] = handler; },
+                click() { handlers.click?.(); }
             };
         }
     };
@@ -60,10 +62,12 @@ function createSearch() {
     const button = {
         dataset: { options: "classes" },
         nodeName: "DIV",
+        classList: { contains() { return false; } },
         getBoundingClientRect() { return { top: 0, bottom: 20, left: 0 }; }
     };
     return {
         context,
+        optionsList,
         open(options, sort = true) {
             context.testOptions = options;
             vm.runInContext("clOptions.splice(0, clOptions.length, ...testOptions)", context);
@@ -89,6 +93,50 @@ function createSearch() {
         scrollTop() { return optionsList.scrollTop; }
     };
 }
+
+test("selecting a weapon skill restores focus without opening its tooltip", () => {
+    const search = createSearch();
+    const { context } = search;
+    let tooltip;
+    context.tippy = (element, options) => {
+        tooltip = {
+            enabled: true,
+            visible: false,
+            content: options.content,
+            hide() { this.visible = false; },
+            disable() { this.enabled = false; this.hide(); },
+            enable() { this.enabled = true; },
+            setContent(content) { this.content = content; },
+            onShow: options.onShow
+        };
+        element._tippy = tooltip;
+        return tooltip;
+    };
+    context.skill = {
+        dataset: { options: "opusSkill2" },
+        classList: { contains: name => name === "weapon-skill" },
+        getBoundingClientRect() { return { top: 0, bottom: 20, left: 0 }; },
+        focus() {
+            this.focused = true;
+            if (tooltip?.enabled && tooltip.onShow() !== false) tooltip.visible = true;
+        }
+    };
+    context.setButtonToItem = (button, type, option) => context.setWeaponSkillTooltip(button, option.label);
+    vm.runInContext('showDropdown({ currentTarget: skill }, [{ label: "Auto" }])', context);
+    search.optionsList.children[0].click();
+    assert.equal(context.skill.focused, true);
+    assert.equal(tooltip.enabled, true);
+    assert.equal(tooltip.visible, false);
+
+    context.skill.focus();
+    assert.equal(tooltip.visible, true);
+    vm.runInContext('showDropdown({ currentTarget: skill }, [{ label: "Skill" }])', context);
+    assert.equal(tooltip.visible, false);
+    assert.equal(tooltip.onShow(), false);
+    search.optionsList.children[0].click();
+    assert.equal(tooltip.content, "Skill");
+    assert.equal(tooltip.visible, false);
+});
 
 test("blank searches use default order and nonblank searches apply weights", () => {
     const search = createSearch();

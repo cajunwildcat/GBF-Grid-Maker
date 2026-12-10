@@ -126,6 +126,45 @@ test("right-clicking the warning removes the weapon and its warning", () => {
     assert.equal(grid.button.parentElement.querySelector(".w-skills").childElementCount, 0);
 });
 
+test("weapon skill tooltips follow resolved skills and are destroyed when replaced or cleared", () => {
+    const grid = createGrid();
+    const tooltips = [];
+    grid.context.tippy = (element, options) => {
+        const tooltip = {
+            content: options.content,
+            theme: options.theme,
+            placement: options.placement,
+            modifiers: options.popperOptions.modifiers,
+            destroy() { this.destroyed = true; delete element._tippy; }
+        };
+        element._tippy = tooltip;
+        tooltips.push(tooltip);
+        return tooltip;
+    };
+    vm.runInContext(`
+        weapons.upgraded = {
+            skill1: { name: "Original", icon: "a", upgrades: [{ name: "Upgraded", icon: "b", lvl: 230 }] },
+            skill2: { name: "Second", icon: "b" },
+            skill3: { name: "Third", icon: "c" },
+            skill4: { name: "Fourth", icon: "d" }
+        };
+        addWeaponSkills(button, "upgraded", 4);
+    `, grid.context);
+    assert.deepEqual(tooltips.map(tooltip => tooltip.content), ["Original", "Second", "Third", "Fourth"]);
+    assert.ok(tooltips.every(tooltip => tooltip.theme === "grid"));
+    assert.ok(tooltips.every(tooltip => tooltip.placement === "bottom" &&
+        tooltip.modifiers.some(modifier => modifier.name === "flip" && modifier.enabled === false)));
+    assert.equal(grid.button.parentElement.querySelector(".w-skills").firstChild.alt, "Original");
+
+    vm.runInContext('teamData.wp1Trans = "t3"; addWeaponSkills(button, "upgraded", 6)', grid.context);
+    assert.ok(tooltips.slice(0, 4).every(tooltip => tooltip.destroyed));
+    assert.equal(tooltips[4].content, "Upgraded");
+
+    grid.context.event = { target: grid.button, preventDefault() {} };
+    vm.runInContext("gridInputContextMenu(event)", grid.context);
+    assert.ok(tooltips.slice(4).every(tooltip => tooltip.destroyed));
+});
+
 test("transcending Dark Opus skills refreshes Apotheosis without missing-data warnings", () => {
     for (const [initial, upgrade] of [
         ["Ironflame's Majesty III", "Ironflame's Apotheosis"],

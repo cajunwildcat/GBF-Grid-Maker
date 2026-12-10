@@ -560,6 +560,7 @@ function setupStaticButtons() {
     if (getSetLocalStorage("showWiki") == true) toggleWikiControls();
     if (getSetLocalStorage("lang") == "jp") toggleLang("jp");
     enforcePossibleGrid = getSetLocalStorage("enforcePossibleGrid") === true;
+    djeeta = getSetLocalStorage("djeeta") !== false;
 }
 
 function toggleUnlimited() {
@@ -588,6 +589,9 @@ function toggleLang(lang) {
     [...document.querySelectorAll(`.skill[id*="skill"]`)].forEach(e => {
         if (e.dataset.itemId) { setGridData(e.id, e.dataset.itemId) }
     });
+    document.querySelectorAll(".weapon-skill[data-skill-enlabel]").forEach(skill => {
+        setWeaponSkillTooltip(skill, jp ? skill.dataset.skillJplabel : skill.dataset.skillEnlabel);
+    });
 }
 
 function toggleWikiControls() {
@@ -603,6 +607,7 @@ function showHelpPopup() {
     popup.id = "help-popup";
     popup.innerHTML = `
     <div id=help-settings>
+        <button class='ui-button' id='close-popup-button' aria-label='Close'>X</button>
         <h2 data-enlabel="Settings" data-jplabel="設定"></h2>
         <div id="settings-grid">
         <span data-enlabel="Display Language" data-jplabel="表示言語"></span><select id=lang-select>
@@ -610,7 +615,12 @@ function showHelpPopup() {
             <option value="jp" ${jp ? "selected" : ""}>日本語</option>
         </select>
         <span data-enlabel="Show Wiki Import/Export" data-jplabel="gbf.wiki の表示設定"></span><input type=checkbox id="wiki-toggle" ${showWiki ? "checked" : ""}/>
-        <span data-enlabel="Enforce Possible Grid" data-jplabel="編成制限を適用"></span><input type=checkbox id="possible-grid-toggle" ${enforcePossibleGrid ? "checked" : ""}/>
+        <div class="setting-label"><span data-enlabel="Enforce Possible Grid" data-jplabel="編成制限を適用"></span><button type="button" class="setting-help" id="possible-grid-help">?</button></div><input type=checkbox id="possible-grid-toggle" ${enforcePossibleGrid ? "checked" : ""}/>
+        <label for="mc-gender-select" data-enlabel="MC" data-jplabel="主人公"></label>
+        <select id="mc-gender-select">
+            <option value="djeeta" data-enlabel="Djeeta" data-jplabel="ジータ" ${djeeta ? "selected" : ""}></option>
+            <option value="gran" data-enlabel="Gran" data-jplabel="グラン" ${djeeta ? "" : "selected"}></option>
+        </select>
         </div>
         <div id="links">
             <a href="https://github.com/cajunwildcat/GBF-Party-Parser#url-version" data-enlabel="Import Bookmarklets" data-jplabel="ブックマークレット"></a>
@@ -619,13 +629,33 @@ function showHelpPopup() {
             <a href='https://ko-fi.com/H2H210AHNN' target='_blank'><img id="kofi-button" height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi6.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
         </div>
     </div>
-    <button class='ui-button' id='close-popup-button'>X</button>
 `;
     [...popup.querySelectorAll("*[data-jplabel]")].forEach(e => {
         e.innerHTML = e.dataset[`${jp ? "jp" : "en"}label`];
     });
+    const helpButton = popup.querySelector("#possible-grid-help");
+    const helpText = {
+        en: "Limits Bahamut, Ultima, Destroyer, and Celestial weapons to one each, and Dark Opus/Draconic to one total. Removes duplicate character versions and restricted summons; the support summon is exempt.",
+        jp: "バハムート・オメガ・Destroyer・Celestial武器は各1本、終末の神器とドラゴニックウェポンは合わせて1本まで。同じキャラの別バージョンや制限のある召喚石の重複も解除します。サポート召喚石は対象外です。"
+    };
+    document.body.append(popup);
+    let tooltip;
+    if (typeof tippy === "function") {
+        tooltip = tippy(helpButton, { theme: "grid", maxWidth: 260 });
+    }
+    const updateHelp = () => {
+        const text = helpText[jp ? "jp" : "en"];
+        helpButton.setAttribute("aria-label", jp ? "編成制限について" : "About Enforce Possible Grid");
+        if (tooltip) tooltip.setContent(text);
+        else helpButton.title = text;
+    };
+    updateHelp();
+    helpButton.onkeydown = (e) => {
+        if (e.key === "Escape" && tooltip) tooltip.hide();
+    };
     popup.querySelector("#lang-select").onchange = (e) => {
         toggleLang(e.target.value);
+        updateHelp();
     }
     popup.querySelector("#wiki-toggle").onchange = (e) => {
         toggleWikiControls();
@@ -635,10 +665,16 @@ function showHelpPopup() {
         getSetLocalStorage("enforcePossibleGrid", enforcePossibleGrid);
         if (enforcePossibleGrid) removeExistingGridConflicts();
     }
+    popup.querySelector("#mc-gender-select").onchange = (e) => {
+        djeeta = e.target.value === "djeeta";
+        getSetLocalStorage("djeeta", djeeta);
+        const mc = document.querySelector("#mc");
+        if (mc.dataset.itemId) setButtonBackground(mc, null, "classes", null, mc.dataset.itemId);
+    }
     popup.querySelector("#close-popup-button").onclick = () => {
+        if (tooltip) tooltip.destroy();
         popup.remove();
     }
-    document.body.append(popup);
 }
 
 ///
@@ -701,6 +737,7 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
         while (skills.firstChild) {
             if (skills.firstChild.id) removedSkills.push(skills.firstChild.id);
             delete teamData[skills.firstChild.id];
+            skills.firstChild._tippy?.destroy();
             skills.firstChild.remove();
         }
         if (removedSkills.length) {
@@ -723,6 +760,10 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
     }
     else if (button.classList.contains("weapon-skill")) {
         button.style.backgroundImage = `url(https://gbf.wiki/thumb.php?f=ws_skill_blank.png&w=33`;
+        button._tippy?.destroy();
+        button.title = "";
+        delete button.dataset.skillEnlabel;
+        delete button.dataset.skillJplabel;
     }
 
     button.querySelector(".uncap")?.remove();
@@ -770,6 +811,7 @@ function removeBulletDiv() {
 // Position and show dropdown
 function showDropdown(event, options) {
     const button = event.currentTarget;
+    if (button.classList.contains("weapon-skill")) button._tippy?.hide();
     dropdown.style.display = 'flex';
 
     currentOptions = options;
@@ -808,7 +850,11 @@ function positionDropdown(chooseDirection = false) {
 // Hide dropdown
 function hideDropdown() {
     dropdown.style.display = 'none';
+    // Restoring focus should not open a weapon skill tooltip.
+    const tooltip = activeButton?.classList.contains("weapon-skill") ? activeButton._tippy : null;
+    tooltip?.disable();
     activeButton?.focus();
+    tooltip?.enable();
     activeButton = null;
     activeIndex = -1;
 }
@@ -1101,6 +1147,9 @@ function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
             if (backgroundUrl.includes("<weapon type>")) {
                 backgroundUrl = backgroundUrl.replace("<weapon type>", weaponTypes[button.dataset.weaponType]);
             }
+            button.dataset.skillEnlabel = selectedOption.label;
+            button.dataset.skillJplabel = selectedOption.jplabel || selectedOption.label;
+            setWeaponSkillTooltip(button, jp ? button.dataset.skillJplabel : button.dataset.skillEnlabel);
             break;
         default:
             console.error('Invalid option set');
@@ -1174,13 +1223,38 @@ function resolveSkillAtLevel(skill, level) {
     return resolved;
 }
 
+function setWeaponSkillTooltip(skill, name) {
+    if (skill._tippy) {
+        skill._tippy.setContent(name);
+    } else if (typeof tippy === "function") {
+        skill.title = "";
+        tippy(skill, {
+            content: name,
+            theme: "grid",
+            maxWidth: 260,
+            placement: "bottom",
+            popperOptions: { modifiers: [{ name: "flip", enabled: false }] },
+            onShow: () => !(activeButton === skill && dropdown?.style.display === "flex")
+        });
+    } else {
+        skill.title = name;
+    }
+}
+
 function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
     let skills = button.parentElement.querySelector(".w-skills");
     let weapon = weapons[weaponID];
     button.querySelector(".missing-skill-warning")?.remove();
     const savedBackgrounds = keepSelections ? (skills._savedBackgrounds ??= {}) : (skills._savedBackgrounds = {});
+    const savedLabels = keepSelections ? (skills._savedSkillLabels ??= {}) : (skills._savedSkillLabels = {});
     if (keepSelections) skills.querySelectorAll(".weapon-skill").forEach(s => savedBackgrounds[s.id] = s.style.backgroundImage);
-    while (skills.firstChild) skills.firstChild.remove();
+    if (keepSelections) skills.querySelectorAll(".weapon-skill").forEach(s => {
+        savedLabels[s.id] = s.dataset.skillEnlabel ? [s.dataset.skillEnlabel, s.dataset.skillJplabel] : null;
+    });
+    while (skills.firstChild) {
+        skills.firstChild._tippy?.destroy();
+        skills.firstChild.remove();
+    }
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != button.id);
     const trans = teamData[button.id + "Trans"];
     const level = uncapLevels[trans ?? uncap] ?? 250;
@@ -1200,7 +1274,8 @@ function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
         }
         else {
             skill = document.createElement("img");
-            skill.title = weapon.skill1.name;
+            skill.alt = weapon.skill1.name;
+            setWeaponSkillTooltip(skill, weapon.skill1.name);
             skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill1.icon}.webp`;
         }
         skills.appendChild(skill);
@@ -1227,7 +1302,8 @@ function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
         }
         else {
             skill = document.createElement("img");
-            skill.title = weapon.skill2.name;
+            skill.alt = weapon.skill2.name;
+            setWeaponSkillTooltip(skill, weapon.skill2.name);
             skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill2.icon}.webp`;
         }
         skills.appendChild(skill);
@@ -1255,7 +1331,8 @@ function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
         }
         else {
             skill = document.createElement("img");
-            skill.title = weapon.skill3.name;
+            skill.alt = weapon.skill3.name;
+            setWeaponSkillTooltip(skill, weapon.skill3.name);
             skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill3.icon}.webp`;
         }
         skills.appendChild(skill);
@@ -1263,13 +1340,18 @@ function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
     }
     if (weapon.skill4.name) {
         let skill = document.createElement("img");
-        skill.title = weapon.skill4.name;
+        skill.alt = weapon.skill4.name;
+        setWeaponSkillTooltip(skill, weapon.skill4.name);
         skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill4.icon}.webp`;
         skills.appendChild(skill);
         addWeaponSkillCalcData(weapon.skill4, button.id);
     }
     skills.querySelectorAll(".weapon-skill").forEach(s => {
         if (savedBackgrounds[s.id]) s.style.backgroundImage = savedBackgrounds[s.id];
+        if (savedLabels[s.id]) {
+            [s.dataset.skillEnlabel, s.dataset.skillJplabel] = savedLabels[s.id];
+            setWeaponSkillTooltip(s, jp ? s.dataset.skillJplabel : s.dataset.skillEnlabel);
+        }
     });
     skills.classList.toggle("four-skills", skills.childElementCount > 3);
 }

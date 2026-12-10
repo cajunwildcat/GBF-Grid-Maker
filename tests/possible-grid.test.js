@@ -199,6 +199,10 @@ test("replacement retains selected compatible skills in another slot and in the 
 test("real weapon skill controls preserve selected icons and update element-specific art", () => {
     const grid = createGrid();
     grid.context.document.createElement = () => new Element();
+    grid.context.tippy = skill => {
+        skill._tippy = { setContent() {}, destroy() { delete skill._tippy; } };
+        return skill._tippy;
+    };
     const a = grid.slot("wp1", "weapons");
     const b = grid.slot("wp2", "weapons");
     grid.run(`
@@ -224,6 +228,49 @@ test("real weapon skill controls preserve selected icons and update element-spec
     assert.deepEqual(newSkills.map(skill => skill.dataset.itemId), ["auto", "stamina"]);
     assert.match(newSkills[1].style.backgroundImage, /whole_m_2_3/);
     assert.equal(grid.run("teamData.opusSkill3"), "stamina");
+});
+
+test("selectable skill tooltip follows its selection, language, rebuild and removal", () => {
+    const grid = createGrid();
+    grid.context.document.createElement = () => new Element();
+    const weapon = grid.slot("wp1", "weapons");
+    const tooltips = [];
+    grid.context.tippy = (element, options) => {
+        const tooltip = {
+            content: options.content,
+            setContent(content) { this.content = content; },
+            destroy() { this.destroyed = true; delete element._tippy; }
+        };
+        element._tippy = tooltip;
+        tooltips.push(tooltip);
+        return tooltip;
+    };
+    grid.context.weaponButton = weapon;
+    grid.run(`
+        addWeaponSkillCalcData = () => {};
+        weapons.o1.skill2 = { name: "Revelation", icon: "one" };
+        realAddWeaponSkills(weaponButton, "o1", 4);
+    `);
+    grid.context.skill = weapon.parentElement.querySelector(".weapon-skill");
+    assert.equal(tooltips.length, 0);
+    grid.run('realSetButtonBackground(skill, optionSets.opusSkill2[0], "opusSkill2", 4, "auto")');
+    assert.equal(tooltips[0].content, "Auto");
+    grid.run('realSetButtonBackground(skill, optionSets.opusSkill2[1], "opusSkill2", 4, "skill")');
+    assert.equal(tooltips[0].content, "Skill");
+
+    const originalQuery = grid.context.document.querySelectorAll;
+    grid.context.document.querySelectorAll = selector => selector === ".weapon-skill[data-skill-enlabel]"
+        ? [weapon.parentElement.querySelector(".weapon-skill")]
+        : originalQuery(selector);
+    grid.run('toggleLang("jp")');
+    assert.equal(tooltips[0].content, "ベータ");
+    grid.run('realAddWeaponSkills(weaponButton, "o1", 4, true)');
+    assert.equal(tooltips[0].destroyed, true);
+    assert.equal(tooltips[1].content, "ベータ");
+    grid.context.skill = weapon.parentElement.querySelector(".weapon-skill");
+    grid.run("gridInputContextMenu(null, skill, true)");
+    assert.equal(tooltips[1].destroyed, true);
+    assert.equal(grid.context.skill.dataset.skillEnlabel, undefined);
 });
 
 test("characters use charid and clearing conflicts removes their calculation data", () => {
@@ -353,13 +400,14 @@ test("settings toggle persists, restores, and defaults to disabled", () => {
             classList: { add() {} },
             querySelectorAll: () => [],
             querySelector: selector => {
-                if (!controls.has(selector)) controls.set(selector, {});
+                if (!controls.has(selector)) controls.set(selector, { setAttribute() {} });
                 return controls.get(selector);
             }
         };
         return popup;
     };
     grid.context.document.body = { append() {} };
+    grid.context.tippy = () => ({ setContent() {}, destroy() {} });
     grid.context.storage = storage;
     grid.run(`
         getSetLocalStorage = (key, value = null) => value === null ? storage[key] : (storage[key] = value);
@@ -375,4 +423,117 @@ test("settings toggle persists, restores, and defaults to disabled", () => {
     assert.match(popup.innerHTML, /id="possible-grid-toggle" checked/);
     controls.get("#possible-grid-toggle").onchange({ target: { checked: false } });
     assert.equal(storage.enforcePossibleGrid, false);
+});
+
+test("MC setting switches class art and persists without changing the grid", () => {
+    const grid = createGrid();
+    const controls = new Map();
+    const storage = {};
+    const mc = { dataset: {}, style: {} };
+    let popup;
+    grid.context.document.querySelector = selector => {
+        if (selector === "#mc") return mc;
+        if (!controls.has(selector)) controls.set(selector, { classList: { toggle() {} }, click() {} });
+        return controls.get(selector);
+    };
+    grid.context.document.createElement = () => {
+        popup = {
+            classList: { add() {} },
+            querySelectorAll: () => [],
+            querySelector: selector => {
+                if (!controls.has(selector)) controls.set(selector, { setAttribute() {} });
+                return controls.get(selector);
+            }
+        };
+        return popup;
+    };
+    grid.context.document.body = { append() {} };
+    grid.context.tippy = () => ({ setContent() {}, destroy() {} });
+    grid.context.storage = storage;
+    grid.run(`
+        setButtonBackground = realSetButtonBackground;
+        getSetLocalStorage = (key, value = null) => value === null ? storage[key] : (storage[key] = value);
+        setupStaticButtons();
+        showHelpPopup();
+    `);
+    assert.equal(grid.run("djeeta"), true);
+    assert.match(popup.innerHTML, /<select id="mc-gender-select">/);
+    assert.match(popup.innerHTML, /<option value="djeeta"[^>]*selected/);
+    assert.doesNotMatch(popup.innerHTML, /<option value="gran"[^>]*selected/);
+
+    controls.get("#mc-gender-select").onchange({ target: { value: "gran" } });
+    assert.equal(storage.djeeta, false);
+    assert.equal(mc.style.backgroundImage, undefined);
+    mc.dataset.itemId = "123";
+    grid.context.mc = mc;
+    grid.run('teamData.mc = "Test Class"; setButtonBackground(mc, null, "classes", null, mc.dataset.itemId)');
+    assert.match(mc.style.backgroundImage, /\/123_0\.webp/);
+
+    grid.run("djeeta = true; setupStaticButtons(); showHelpPopup()");
+    assert.equal(grid.run("djeeta"), false);
+    assert.match(popup.innerHTML, /<option value="gran"[^>]*selected/);
+    controls.get("#mc-gender-select").onchange({ target: { value: "djeeta" } });
+    assert.equal(storage.djeeta, true);
+    assert.match(mc.style.backgroundImage, /\/123_1\.webp/);
+    assert.equal(grid.run("teamData.mc"), "Test Class");
+    controls.get("#mc-gender-select").onchange({ target: { value: "gran" } });
+    assert.match(mc.style.backgroundImage, /\/123_0\.webp/);
+});
+
+test("Popper loads before the Tippy bundle", () => {
+    const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+    const scripts = [...html.matchAll(/<script\b([^>]*)><\/script>/gi)];
+    const popper = scripts.findIndex(([, attrs]) => /src="[^"]*\/@popperjs\/core@[^"]*\/dist\/umd\/popper\.min\.js"/.test(attrs));
+    const tippy = scripts.findIndex(([, attrs]) => /src="[^"]*\/tippy\.js@[^"]*\/dist\/tippy-bundle\.umd\.min\.js"/.test(attrs));
+    assert.ok(popper >= 0, "Popper UMD script is missing");
+    assert.ok(tippy > popper, "Tippy must load after Popper");
+    for (const index of [popper, tippy]) {
+        assert.doesNotMatch(scripts[index][1], /\b(?:async|defer)\b|type\s*=\s*["']module["']/i);
+    }
+});
+
+test("settings help tooltip follows the selected language and is destroyed on close", () => {
+    const grid = createGrid();
+    const controls = new Map();
+    const tooltip = {
+        setContent(text) { this.content = text; },
+        hide() { this.hidden = true; },
+        destroy() { this.destroyed = true; }
+    };
+    let popup;
+    grid.context.document.createElement = () => {
+        popup = {
+            classList: { add() {} },
+            querySelectorAll: () => [],
+            querySelector(selector) {
+                if (!controls.has(selector)) {
+                    controls.set(selector, {
+                        setAttribute(name, value) { this[name] = value; }
+                    });
+                }
+                return controls.get(selector);
+            },
+            remove() { this.removed = true; }
+        };
+        return popup;
+    };
+    grid.context.document.body = { append() {} };
+    grid.context.tippy = (button, options) => {
+        assert.equal(button, controls.get("#possible-grid-help"));
+        assert.equal(options.theme, "grid");
+        return tooltip;
+    };
+    grid.run("showHelpPopup()");
+    assert.match(popup.innerHTML, /<button type="button" class="setting-help" id="possible-grid-help">\?<\/button>/);
+    assert.match(tooltip.content, /support summon is exempt/i);
+    assert.match(tooltip.content, /Dark Opus\/Draconic/);
+    assert.equal(controls.get("#possible-grid-help")["aria-label"], "About Enforce Possible Grid");
+    controls.get("#possible-grid-help").onkeydown({ key: "Escape" });
+    assert.equal(tooltip.hidden, true);
+    controls.get("#lang-select").onchange({ target: { value: "jp" } });
+    assert.match(tooltip.content, /サポート召喚石/);
+    assert.equal(controls.get("#possible-grid-help")["aria-label"], "編成制限について");
+    controls.get("#close-popup-button").onclick();
+    assert.equal(tooltip.destroyed, true);
+    assert.equal(popup.removed, true);
 });

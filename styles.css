@@ -837,6 +837,43 @@ ul {
     opacity: 0.4;
 }
 
+.setting-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.setting-help {
+    flex: none;
+    width: 21px;
+    height: 21px;
+    padding: 0;
+    border: 1px solid #a18a6f;
+    border-radius: 50%;
+    background: linear-gradient(to bottom, #85bccc, #255b76);
+    color: #eefcfd;
+    font: bold 15px Georgia, serif;
+}
+
+.setting-help:focus-visible {
+    outline: 2px solid #eefcfd;
+    outline-offset: 2px;
+}
+
+.tippy-box[data-theme~="grid"] {
+    border: 1px solid #a18a6f;
+    background: #292929;
+    color: #eefcfd;
+    font-family: "Noto Serif JP", serif;
+    font-size: 14px;
+    line-height: 1.4;
+    box-shadow: 0 3px 8px #0009;
+}
+
+.tippy-box[data-theme~="grid"] > .tippy-arrow {
+    color: #292929;
+}
+
 #awakening-dropdown {
     scrollbar-width: none;
 }
@@ -893,6 +930,7 @@ ul {
     }
 
     #help-settings {
+        position: relative;
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -900,6 +938,13 @@ ul {
         height: 500px;
         margin-top: auto;
         margin-bottom: auto;
+
+        #close-popup-button {
+            top: 12px;
+            right: 12px;
+            font-size: 1.2em;
+            padding: 2px 8px;
+        }
 
         h2 {
             margin-top: 0;

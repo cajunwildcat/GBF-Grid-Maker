@@ -10,7 +10,11 @@ Search also matches the first letters of words in English or Japanese names: for
 
 Weapon names with accented Latin letters can also be searched without accents, such as `Claiomh Solais` for "Claíomh Solais".
 
-The optional **Enforce Possible Grid** setting removes conflicting restricted weapons, character versions, and summons when enabled or when adding items. It keeps compatible selectable weapon skills when replacing a weapon, and does not restrict the support summon. The setting is saved in the browser and is disabled by default.
+Hover over weapon skill icons to see their names or selected modifiers.
+
+The optional **Enforce Possible Grid** setting removes conflicting restricted weapons, character versions, and summons when enabled or when adding items. Its settings help icon summarizes the restrictions. It keeps compatible selectable weapon skills when replacing a weapon, and does not restrict the support summon. The setting is saved in the browser and is disabled by default.
+
+The MC setting switches class art between Djeeta (default) and Gran. The choice is saved in the browser.
 
 # Repo Structure
 ## main branch
