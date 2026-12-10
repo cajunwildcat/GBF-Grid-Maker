@@ -6,7 +6,7 @@ let calcData = {
     wSkills: [],
     sSkills: [],
 };
-let enableCalcs = false;
+let enableCalcs = true;
 
 function getSkillLevelStats(levels, skillLevel) {
     return levels?.[skillLevel] ?? null;
@@ -17,7 +17,8 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
     let skillInfo = {
         hp: hp,
         turn: turn,
-        arcarum: arcarum
+        arcarum: arcarum,
+        weapons: calcData.weaps
     }
     let char = calcData.chars[charSlot];
     let wSkills = calcData.wSkills.filter(s => char.tags.includes(s.affects) || s.affects == "all");
@@ -37,10 +38,14 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
         if (auraBoosts[aura] === undefined) auraBoosts[aura] = 0;
         auraBoosts[aura] += s.value;
     });
+    skillInfo.auraBoosts = auraBoosts;
 
     // Apply aura boosts to weapon skills
     wSkills = wSkills.map(s => {
-        if (typeof (s.value) == "function") s.value = s.value(skillInfo);
+        if (typeof (s.value) == "function") {
+            const element = s.affects?.startsWith("element:") ? s.affects.slice(8) : undefined;
+            s.value = s.value({ ...skillInfo, element, weaponSlot: s.addedBy, omegaPrefix: s.omegaPrefix });
+        }
         if (s.boostedBy) s.value = s.value + (s.value * (auraBoosts[s.boostedBy] || 0)) / 100;
         if (s.maxValue !== undefined) s.value = Math.min(s.value, s.maxValue);
         return s;
@@ -64,7 +69,7 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
     });
 
     wSkills.sort((a, b) => gridSkillCaps[a.statName].sortOrder - gridSkillCaps[b.statName].sortOrder)
-    console.log(wSkills);
+    return wSkills;
 }
 
 function addSummonAuraCalc(summonSlot, summonID, uncap) {
@@ -78,7 +83,12 @@ function addSummonAuraCalc(summonSlot, summonID, uncap) {
     summonAura = summonAura[aura];
     if (!summonAura) { console.log(`There is no ${aura} aura data for ${summons[summonID].pageName}`); return; }
     if (uncap == 6) uncap = teamData[`${summonSlot}Trans`];
-    let boosts = summonAura[uncap];
+    if (Object.keys(summonAura).length === 0) return;
+    let boosts = summonAura[uncap < 3 ? 0 : uncap];
+    if (!boosts) {
+        console.warn(`No ${aura} aura data for ${summons[summonID].pageName} at uncap ${uncap}.`);
+        return;
+    }
     boosts = boosts.map(b => {
         return { ...b, addedBy: summonSlot, frame: "summon" };
     });
@@ -98,9 +108,10 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
             warn._missingSkills = new Set();
             weap.appendChild(warn);
         }
+        const alreadyWarned = warn._missingSkills.has(wSkillInfo.name);
         warn._missingSkills.add(wSkillInfo.name);
         warn.title = `Missing skill data:\n${[...warn._missingSkills].join("\n")}`;
-        console.log(`${wSkillInfo.name} does not have skill data.`);
+        if (!alreadyWarned) console.log(`${wSkillInfo.name} does not have skill data.`);
     }
     let rawSkillLevel = teamData[weaponSlot + "Trans"] ?? teamData[weaponSlot + "Uncap"] ?? "3";
     let skillLevel = {
@@ -115,7 +126,9 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         "t5": 25
     }[rawSkillLevel] ?? 10;
     let skillName = wSkillInfo.name;
+    let skillNameParts = skillName.trim().split(/\s+/);
     let odiousBoost = Object.keys(odiousMods).find(prefix => skillName.startsWith(`${prefix} `));
+    let elementSuffix = skillName.trim().match(/^(.+?):\s*(fire|water|earth|wind|light|dark)$/i);
     //unboostable unique mods e.g. celestial weapons, exalto
     if (Object.hasOwn(weaponSkillData, skillName)) {
         let skillData = weaponSkillData[skillName];
@@ -123,6 +136,31 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         if (!skill) { missingSkill(); return; }
         skill = skill.map(stat => { return { ...stat, addedBy: weaponSlot, frame: "grid" }; })
         calcData.wSkills.push(...skill);
+    }
+    //unboosted skills named "<family>: <element>"
+    else if (elementSuffix) {
+        const family = elementSuffix[1].trim().replace(/\s+/g, " ").toLowerCase();
+        const element = elementSuffix[2].toLowerCase();
+        const skillData = weaponSkillData[family]?.elementSuffix;
+        const skill = Array.isArray(skillData) ? skillData : getSkillLevelStats(skillData, skillLevel);
+        if (!skill) { missingSkill(); return; }
+        calcData.wSkills.push(...skill.map(stat => ({
+            ...stat,
+            affects: stat.affects == "<element>" ? `element:${element}` : stat.affects,
+            addedBy: weaponSlot,
+            frame: "grid"
+        })));
+    }
+    else if (/^(Sword|Dagger|Spear|Axe|Staff|Gun|Gauntlet|Bow|Harp|Katana) Voltage(?: II)?$/.test(skillName)) {
+        const tier = skillName.endsWith(" II") ? "II" : "I";
+        calcData.wSkills.push(...weaponSkillData.voltage[tier].map(stat => ({
+            ...stat, addedBy: weaponSlot, frame: "grid"
+        })));
+    }
+    else if (skillNameParts.length === 2 && skillNameParts[1] === "Vivification" && Object.hasOwn(vivificationMods, skillNameParts[0])) {
+        calcData.wSkills.push(...weaponSkillData.vivification.map(stat => ({
+            ...stat, omegaPrefix: vivificationMods[skillNameParts[0]], addedBy: weaponSlot, frame: "grid"
+        })));
     }
     else if (skillName.startsWith("Odious Exalto ")) {
         missingSkill();
@@ -132,7 +170,7 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
     else if (odiousBoost) {
         let boost = odiousBoost;
         let element = odiousMods[boost].toLowerCase();
-        let skillParts = skillName.slice(boost.length).trim().split(" ");
+        let skillParts = skillName.slice(boost.length).trim().split(/\s+/);
         let skillType = skillParts[0].toLowerCase();
         let tier = skillParts.slice(1).join(" ").toUpperCase();
         let size = skillType == "tyranny" && !tier ? "big" : { "II": "medium", "III": "big", "IV": "big ii" }[tier] ?? "small";
@@ -152,10 +190,10 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         calcData.wSkills.push(...skill);
     }
     //omega boostable mods
-    else if (omegaMods[skillName.split(" ")[0]]) {
-        let boost = skillName.split(" ")[0];
+    else if (omegaMods[skillNameParts[0]]) {
+        let boost = skillNameParts[0];
         let element = omegaMods[boost].toLowerCase();
-        let skillParts = skillName.slice(boost.length).trim().split(" ");
+        let skillParts = skillName.slice(boost.length).trim().split(/\s+/);
         let skillType = skillParts[0].toLowerCase();
         let tier = skillParts.slice(1).join(" ").toUpperCase();
         let size = skillType == "tyranny" && !tier ? "big" : { "II": "medium", "III": "big", "IV": "big ii" }[tier] ?? "small";
@@ -178,11 +216,13 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         calcData.wSkills.push(...skill);
     }
     //optimus boostable mods
-    else if (optimusMods[skillName.split(" ")[0]]) {
-        let boost = skillName.split(" ")[0];
+    else if (optimusMods[skillNameParts[0]]) {
+        let boost = skillNameParts[0];
         let element = optimusMods[boost].element.toLowerCase();
         let size = optimusMods[boost].size;
-        let skillType = skillName.split(" ")[1].toLowerCase();
+        let skillParts = skillNameParts.slice(1);
+        let skillType = skillParts[0].toLowerCase();
+        if (skillType == "aegis" && skillParts[1]?.toUpperCase() == "II" && size == "big") size = "big ii";
         if (skillType == "apotheosis" && size == "big") size = "big ii";
         let skillTable = weaponSkillData[skillType];
         if (!skillTable) { missingSkill(); return; }
@@ -199,15 +239,29 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         calcData.wSkills.push(...skill);
     }
     //unboosted non-unique mod e.g. ancestral weapons, Crux
+    else if (Object.hasOwn(unboostedMods, skillNameParts[0])) {
+        let [prefix, ...skillParts] = skillNameParts;
+        let skillType = skillParts.join(" ").toLowerCase();
+        let unboostedSkill = weaponSkillData[skillType]?.unboosted;
+        let skill = Array.isArray(unboostedSkill) ? unboostedSkill : getSkillLevelStats(unboostedSkill, skillLevel);
+        if (!skill) { missingSkill(); return; }
+        let element = unboostedMods[prefix].toLowerCase();
+        calcData.wSkills.push(...skill.map(stat => ({
+            ...stat,
+            affects: stat.affects == "<element>" ? `element:${element}` : stat.affects,
+            addedBy: weaponSlot,
+            frame: "grid"
+        })));
+    }
     else {
         missingSkill();
     }
-    console.log(calcData)
 }
 
 function addAwakeningStats(button, weapon, awk) {
     if (!enableCalcs) return;
     //TODO: handle character awakening
+    if (!weapon) return;
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != `${button.id}Awk`);
     let stats;
     awk = awk.replaceAll(".", "");

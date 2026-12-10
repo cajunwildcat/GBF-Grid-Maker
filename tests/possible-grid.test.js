@@ -423,6 +423,13 @@ test("settings toggle persists, restores, and defaults to disabled", () => {
     assert.match(popup.innerHTML, /id="possible-grid-toggle" checked/);
     controls.get("#possible-grid-toggle").onchange({ target: { checked: false } });
     assert.equal(storage.enforcePossibleGrid, false);
+    delete storage.rightSideContent;
+    storage.showWiki = true;
+    grid.run("setupStaticButtons()");
+    assert.equal(storage.rightSideContent, "wiki");
+    storage.rightSideContent = "none";
+    grid.run("setupStaticButtons()");
+    assert.equal(grid.run("rightSideContent"), "none");
 });
 
 test("MC setting switches class art and persists without changing the grid", () => {

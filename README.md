@@ -18,6 +18,14 @@ The optional **Enforce Possible Grid** setting removes conflicting restricted we
 
 The MC setting switches class art between Djeeta (default) and Gran. The choice is saved in the browser.
 
+The **Right Side Content** setting selects no panel (default), wiki import/export, or grid stats, and is saved in the browser. Existing wiki visibility preferences are retained. Grid stats show supported weapon modifiers present for the main party, rounded to two decimal places for display. The turn input defaults to 1; scroll over it to adjust by 1, or hold Shift to adjust by 10. Each main-party slot has an HP percentage input (0–100, default 100); scroll over it to adjust by 1, hold Shift to adjust by 10, or hold Ctrl to move to the next 25% boundary in the scroll direction. Invalid inputs are outlined and do not update calculations. Values at their cap are highlighted in orange. Calculations are incomplete: selectable skills, many awakenings and MC weapon/race restrictions are not yet supported; MC element is taken from the mainhand. Empty party slots have blank values.
+
+Grid stats support the unboosted elemental Arts, Crux, Maneuver, Spectacle, Pact, and Ascendancy weapon skills.
+Element-suffixed Strike, Striking Art, Zenith Art, and Zenith Strike skills apply to the element named by the skill.
+The first skills of Draconic and Draconic Provenance weapons grant 2% EX Might per turn to matching allies, up to 25% per weapon.
+Progression weapon skills cap individually at 10% (medium) or 15% (big) before aura boosts; their combined elemental ATK remains subject to the grid cap.
+Voltage counts equipped weapons of the source weapon's type, Resonator activates when any three equipped weapons share an ID, and Vivification counts weapons with an unlocked matching Omega skill once each. These counts include the extra weapon slots shown by the grid.
+
 # Repo Structure
 ## main branch
 the latest stable build of the app. no manual pushes of anything other the README should be made to this branch as of 07-05-2025. All changes to this branch should come from merges of other branches, predominantly `beta`
@@ -45,8 +53,6 @@ node --test
 ## Medium Priority
 - Grid stat calc
   - Add calc support for selectable weapon skills
-  - Add UI for showing per character stats
-  - Re-calc weapon skills and summon auras when changing uncap
 
 ## Low Priority
 - Refactor to change `teamData` to store item IDs instead of EN names

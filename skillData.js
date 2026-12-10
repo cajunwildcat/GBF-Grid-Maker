@@ -1,6 +1,36 @@
 const omegaMods = { "Ironflame's": "Fire", "Oceansoul's": "Water", "Lifetree's": "Earth", "Stormwyrm's": "Wind", "Knightcode's": "Light", "Mistfall's": "Dark" };
 const optimusMods = { "Fire's": { element: "Fire", size: "small" }, "Water's": { element: "Water", size: "small" }, "Earth's": { element: "Earth", size: "small" }, "Wind's": { element: "Wind", size: "small" }, "Light's": { element: "Light", size: "small" }, "Dark's": { element: "Dark", size: "small" }, "Hellfire's": { element: "Fire", size: "medium" }, "Tsunami's": { element: "Water", size: "medium" }, "Mountain's": { element: "Earth", size: "medium" }, "Whirlwind's": { element: "Wind", size: "medium" }, "Thunder's": { element: "Light", size: "medium" }, "Hatred's": { element: "Dark", size: "medium" }, "Inferno's": { element: "Fire", size: "big" }, "Hoarfrost's": { element: "Water", size: "big" }, "Terra's": { element: "Earth", size: "big" }, "Ventosus's": { element: "Wind", size: "big" }, "Zion's": { element: "Light", size: "big" }, "Oblivion's": { element: "Dark", size: "big" } };
 const odiousMods = {"Taboo Doomfire's": "Fire", "Taboo Allowater's": "Water", "Taboo Famishgold's": "Earth", "Taboo Dreadwind's": "Wind", "Taboo Banelight's": "Light", "Taboo Netherfell's": "Dark" }
+const unboostedMods = {
+    "Blaze's": "Fire", "Snowfall's": "Water", "Ridge's": "Earth", "Tranquility's": "Wind", "Glimmer's": "Light", "Purgatory's": "Dark",
+    "Scarlet": "Fire", "Cobalt": "Water", "Amber": "Earth", "Jade": "Wind", "Golden": "Light", "Graphite": "Dark"
+};
+const vivificationMods = {
+    "Iron's": "Ironflame's", "Ocean's": "Oceansoul's", "Life's": "Lifetree's",
+    "Storm's": "Stormwyrm's", "Knight's": "Knightcode's", "Mist's": "Mistfall's"
+};
+function countOmegaWeapons(weapons, omegaPrefix) {
+    return weapons.filter(weapon => weapon.skills.some(skill => skill.name.startsWith(`${omegaPrefix} `))).length;
+}
+function hasTripleWeapon(weapons) {
+    const counts = {};
+    return weapons.some(weapon => (counts[weapon.id] = (counts[weapon.id] ?? 0) + 1) >= 3);
+}
+function voltageValue(rate) {
+    return ({ weapons, weaponSlot }) => {
+        const source = weapons.find(weapon => weapon.slot === weaponSlot);
+        if (!source) throw new Error(`Missing weapon in slot ${weaponSlot} for Voltage calculation.`);
+        return rate * weapons.filter(weapon => weapon.type === source.type).length;
+    };
+}
+const auraPrefixesByElement = {
+    fire: ["Ironflame's", "Taboo Doomfire's", "Fire's", "Hellfire's", "Inferno's"],
+    water: ["Oceansoul's", "Taboo Allowater's", "Water's", "Tsunami's", "Hoarfrost's"],
+    earth: ["Lifetree's", "Taboo Famishgold's", "Earth's", "Mountain's", "Terra's"],
+    wind: ["Stormwyrm's", "Taboo Dreadwind's", "Wind's", "Whirlwind's", "Ventosus's"],
+    light: ["Knightcode's", "Taboo Banelight's", "Light's", "Thunder's", "Zion's"],
+    dark: ["Mistfall's", "Taboo Netherfell's", "Dark's", "Hatred's", "Oblivion's"]
+};
 const gridSkillCaps = {
     //red
     "might": { cap: Number.POSITIVE_INFINITY, sortOrder: 1 },
@@ -89,8 +119,48 @@ const gridSkillCaps = {
     "ca dmg amp (arc)": { cap: 20, sortOrder: 326 },
     "na dmg amp (arc)": { cap: 15, sortOrder: 327 },
     "skill dmg amp (arc)": { cap: 10, sortOrder: 328 },
+    "skill dmg cap (sp)": { cap: 60, sortOrder: 329 },
 }
 const weaponSkillData = {
+    "aegis": {
+        "small": {
+            10: [{ value: 12, statName: "hp", affects: "<element>" }],
+            15: [{ value: 14, statName: "hp", affects: "<element>" }]
+        },
+        "medium": {
+            10: [{ value: 15, statName: "hp", affects: "<element>" }],
+            15: [{ value: 17, statName: "hp", affects: "<element>" }]
+        },
+        "big": {
+            10: [{ value: 18, statName: "hp", affects: "<element>" }],
+            15: [{ value: 21, statName: "hp", affects: "<element>" }]
+        },
+        "big ii": {
+            10: [{ value: 19, statName: "hp", affects: "<element>" }],
+            15: [{ value: 24, statName: "hp", affects: "<element>" }]
+        },
+        "small omega": {
+            10: [{ value: 12, statName: "hp", affects: "<element>" }],
+            15: [{ value: 14.5, statName: "hp", affects: "<element>" }]
+        },
+        "medium omega": {
+            10: [{ value: 15, statName: "hp", affects: "<element>" }],
+            15: [{ value: 18, statName: "hp", affects: "<element>" }],
+            20: [{ value: 20, statName: "hp", affects: "<element>" }]
+        }
+    },
+
+    "ascendancy": {
+        "unboosted": [{ value: 10, statName: "ca dmg cap (sp)", affects: "<element>" }]
+    },
+
+    "aramis": {
+        "unboosted": [
+            { value: (i) => HasElementalAuraBoost(i, i.element) ? 30 : 15, statName: "skill dmg cap (sp)", affects: "<element>" },
+            { value: (i) => HasElementalAuraBoost(i, i.element) ? 10 : 5, statName: "skill dmg amp (sp)", affects: "<element>" }
+        ]
+    },
+
     "apotheosis": {
         "big ii": {
             10: [{ value: 17, statName: "might", affects: "<element>" }, { value: 17, statName: "hp", affects: "<element>" }, { value: 1, statName: "dmg amp", affects: "<element>" }],
@@ -98,6 +168,18 @@ const weaponSkillData = {
             20: [{ value: 22, statName: "might", affects: "<element>" }, { value: 22, statName: "hp", affects: "<element>" }, { value: 1.75, statName: "dmg amp", affects: "<element>" }],
             25: [{ value: 24, statName: "might", affects: "<element>" }, { value: 24, statName: "hp", affects: "<element>" }, { value: 2, statName: "dmg amp", affects: "<element>" }]
         }
+    },
+
+    "arts": {
+        "unboosted": [{ value: 20, statName: "skill dmg cap", affects: "<element>" }]
+    },
+
+    "athos": {
+        "unboosted": [
+            { value: (i) => HasElementalAuraBoost(i, i.element) ? 12.5 : 6.25, statName: "da", affects: "<element>" },
+            { value: (i) => HasElementalAuraBoost(i, i.element) ? 12.5 : 6.25, statName: "ta", affects: "<element>" },
+            { value: (i) => HasElementalAuraBoost(i, i.element) ? 10 : 5, statName: "na dmg amp (sp)", affects: "<element>" }
+        ]
     },
 
     "auspice": {
@@ -120,6 +202,13 @@ const weaponSkillData = {
             10: [{ value: (i) => EnmityFormula(i.hp, 12), statName: "odious enmity", affects: "<element>" }, { value: (i) => GarrisonFormula(i.hp, 12), statName: "def", affects: "<element>" }],
             15: [{ value: (i) => EnmityFormula(i.hp, 15), statName: "odious enmity", affects: "<element>" }, { value: (i) => GarrisonFormula(i.hp, 15), statName: "def", affects: "<element>" }]
         },
+    },
+
+    "betrayal": {
+        "medium": {
+            10: [{ value: (i) => i.turn <= 8 ? 8 : 0, statName: "might", affects: "<element>" }],
+            15: [{ value: (i) => i.turn <= 8 ? 10 : 0, statName: "might", affects: "<element>" }]
+        }
     },
 
     "bladeshield": {
@@ -178,11 +267,9 @@ const weaponSkillData = {
         "big odious": {
             10: [{ value: 96000, statName: "ca dmg supp", affects: "<element>" }],
             15: [{ value: 126000, statName: "ca dmg supp", affects: "<element>" }]
-        }
+        },
+        "unboosted": [{ value: 400000, statName: "ca dmg supp", affects: "<element>" }]
     },
-    "crux unboostable": [
-        { value: 400000, statName: "ca dmg supp", affects: "<element>" }
-    ],
 
 
     "deathstrike": {
@@ -265,6 +352,13 @@ const weaponSkillData = {
         },
     },
 
+    "enforcement": {
+        "unboosted": [
+            { value: (i) => HasElementalAuraBoost(i, i.element) ? 20 : 0, statName: "ex might", affects: "<element>" },
+            { value: (i) => HasElementalAuraBoost(i, i.element) ? 15 : 0, statName: "def", affects: "<element>" }
+        ]
+    },
+
     "essence": {
         "medium": {
             10: [{ value: 12, statName: "might", affects: "<element>" }],
@@ -294,6 +388,17 @@ const weaponSkillData = {
             10: [{ value: 18, statName: "odious might", affects: "<element>" }, { value: 4.14, statName: "ta", affects: "<element>" }],
             15: [{ value: 21.6, statName: "odious might", affects: "<element>" }, { value: 5.04, statName: "ta", affects: "<element>" }]
         }
+    },
+
+    "exertion": {
+        "unboosted": [
+            { value: (i) => HPScalingFormula(i.hp, 20, 5), statName: "da", affects: "<element>" },
+            { value: (i) => HPScalingFormula(i.hp, 20, 5), statName: "ta", affects: "<element>" }
+        ]
+    },
+
+    "fortitude": {
+        "unboosted": [{ value: (i) => HPScalingFormula(i.hp, 10000, 60000), statName: "dmg supp", affects: "<element>" }]
     },
 
     "garrison": {
@@ -382,6 +487,10 @@ const weaponSkillData = {
         },
     },
 
+    "initiation": {
+        "unboosted": [{ value: (i) => HPScalingFormula(i.hp, 100000, 600000), statName: "ca dmg supp", affects: "<element>" }]
+    },
+
     "insignia": {
         "big": {
             10: [{ value: 15, statName: "might", affects: "<element>" }],
@@ -441,6 +550,10 @@ const weaponSkillData = {
             15: [{ value: 33, statName: "might", affects: "<element>" }]
         },
     },
+    "maneuver": {
+        "unboosted": [{ value: 50000, statName: "na dmg supp", affects: "<element>" }]
+    },
+
     "mystery": {
         "small": {
             10: [{ value: 5, statName: "ca dmg", affects: "<element>" }],
@@ -460,6 +573,10 @@ const weaponSkillData = {
         },
     },
 
+    "marvel": {
+        "unboosted": [{ value: (i) => HPScalingFormula(i.hp, 50000, 150000), statName: "skill dmg supp", affects: "<element>" }]
+    },
+
     "onslaught": {
         "big": {
             10: [{ value: 1.75, statName: "bonus dmg (ca)", affects: "<element>" }],
@@ -472,6 +589,28 @@ const weaponSkillData = {
             10: [{ value: 6500, statName: "dmg supp", affects: "<element>" }],
             15: [{ value: 7000, statName: "dmg supp", affects: "<element>" }]
         },
+        "unboosted": [{ value: 50000, statName: "dmg supp", affects: "<element>" }]
+    },
+
+    "porthos": {
+        "unboosted": [
+            { value: (i) => HasElementalAuraBoost(i, i.element) ? 50 : 25, statName: "cb dmg amp", affects: "<element>" },
+            { value: (i) => HasElementalAuraBoost(i, i.element) ? 50 : 25, statName: "fc dmg amp", affects: "<element>" },
+            { value: (i) => HasElementalAuraBoost(i, i.element) ? 10 : 5, statName: "ca dmg amp (sp)", affects: "<element>" }
+        ]
+    },
+
+    "refuge": {
+        "small": {
+            10: [{ value: 3, statName: "debuff res", affects: "<element>" }]
+        },
+        "medium": {
+            10: [{ value: 5, statName: "debuff res", affects: "<element>" }]
+        }
+    },
+
+    "persistence": {
+        "unboosted": [{ value: (i) => HPScalingFormula(i.hp, 30000, 10000), statName: "dmg supp", affects: "<element>" }]
     },
 
     "precocity": {
@@ -507,19 +646,19 @@ const weaponSkillData = {
 
     "progression": {
         "medium": {
-            10: [{ value: (i) => ProgressionFormula(i.turn, 0.7), statName: "ele atk (prog)", affects: "<element>" }],
-            15: [{ value: (i) => ProgressionFormula(i.turn, 0.8), statName: "ele atk (prog)", affects: "<element>" }],
-            20: [{ value: (i) => ProgressionFormula(i.turn, 1), statName: "ele atk (prog)", affects: "<element>" }]
+            10: [{ value: (i) => ProgressionFormula(i.turn, 0.7, 10), statName: "ele atk (prog)", affects: "<element>" }],
+            15: [{ value: (i) => ProgressionFormula(i.turn, 0.8, 10), statName: "ele atk (prog)", affects: "<element>" }],
+            20: [{ value: (i) => ProgressionFormula(i.turn, 1, 10), statName: "ele atk (prog)", affects: "<element>" }]
         },
         "big": {
-            10: [{ value: (i) => ProgressionFormula(i.turn, 1), statName: "ele atk (prog)", affects: "<element>" }],
-            15: [{ value: (i) => ProgressionFormula(i.turn, 1.2), statName: "ele atk (prog)", affects: "<element>" }],
-            20: [{ value: (i) => ProgressionFormula(i.turn, 1.5), statName: "ele atk (prog)", affects: "<element>" }],
-            25: [{ value: (i) => ProgressionFormula(i.turn, 1.8), statName: "ele atk (prog)", affects: "<element>" }]
+            10: [{ value: (i) => ProgressionFormula(i.turn, 1, 15), statName: "ele atk (prog)", affects: "<element>" }],
+            15: [{ value: (i) => ProgressionFormula(i.turn, 1.2, 15), statName: "ele atk (prog)", affects: "<element>" }],
+            20: [{ value: (i) => ProgressionFormula(i.turn, 1.5, 15), statName: "ele atk (prog)", affects: "<element>" }],
+            25: [{ value: (i) => ProgressionFormula(i.turn, 1.8, 15), statName: "ele atk (prog)", affects: "<element>" }]
         },
         "big odious": {
-            10: [{ value: (i) => ProgressionFormula(i.turn, 1.2, 15), maxValue: 15, statName: "ele atk (prog)", affects: "<element>" }],
-            15: [{ value: (i) => ProgressionFormula(i.turn, 1.44, 15), maxValue: 15, statName: "ele atk (prog)", affects: "<element>" }]
+            10: [{ value: (i) => ProgressionFormula(i.turn, 1.2, 15), statName: "ele atk (prog)", affects: "<element>" }],
+            15: [{ value: (i) => ProgressionFormula(i.turn, 1.44, 15), statName: "ele atk (prog)", affects: "<element>" }]
         },
     },
 
@@ -528,6 +667,17 @@ const weaponSkillData = {
             10: [{ value: 0.8, statName: "def ignore", affects: "<element>" }],
             15: [{ value: 1, statName: "def ignore", affects: "<element>" }]
         },
+    },
+
+    "quintessence": {
+        "unboosted": {
+            10: [{ value: 5.5, statName: "dmg cap", affects: "<element>" }],
+            15: [{ value: 7, statName: "dmg cap", affects: "<element>" }]
+        }
+    },
+
+    "quenching": {
+        "unboosted": [{ value: (i) => HPScalingFormula(i.hp, 600000, 100000), statName: "ca dmg supp", affects: "<element>" }]
     },
 
     "restraint": {
@@ -582,6 +732,10 @@ const weaponSkillData = {
         },
     },
 
+    "spectacle": {
+        "unboosted": [{ value: 100000, statName: "skill dmg supp", affects: "<element>" }]
+    },
+
     "stratagem": {
         "medium": {
             15: [{ value: 1.4, statName: "crit amp", affects: "<element>" }]
@@ -590,6 +744,35 @@ const weaponSkillData = {
             10: [{ value: 1.4, statName: "crit amp", affects: "<element>" }],
             15: [{ value: 1.8, statName: "crit amp", affects: "<element>" }]
         },
+    },
+
+    "resonator": {
+        "unboosted": [
+            { value: ({ weapons }) => hasTripleWeapon(weapons) ? 40 : 0, statName: "ex might", affects: "<element>" },
+            { value: ({ weapons }) => hasTripleWeapon(weapons) ? 25 : 0, statName: "def", affects: "<element>" },
+            { value: ({ weapons }) => hasTripleWeapon(weapons) ? 7 : 0, statName: "dmg cap (sp)", affects: "<element>" }
+        ]
+    },
+
+    "strike": {
+        "elementSuffix": {
+            10: [{ value: 5, statName: "na dmg cap", affects: "<element>" }],
+            15: [{ value: 7.5, statName: "na dmg cap", affects: "<element>" }]
+        }
+    },
+
+    "striking art": {
+        "elementSuffix": [
+            { value: 10, statName: "skill dmg cap", affects: "<element>" },
+            { value: 5, statName: "na dmg cap", affects: "<element>" }
+        ]
+    },
+
+    "surge": {
+        "unboosted": [
+            { value: (i) => HPScalingFormula(i.hp, 5, 35), statName: "da", affects: "<element>" },
+            { value: (i) => HPScalingFormula(i.hp, 5, 35), statName: "ta", affects: "<element>" }
+        ]
     },
 
     "sweep": {
@@ -746,7 +929,39 @@ const weaponSkillData = {
             15: [{ value: 20.0, statName: "crit", affects: "<element>" }],
         },
     },
+    "vivification": [
+        { value: ({ weapons, omegaPrefix }) => 2 * countOmegaWeapons(weapons, omegaPrefix), statName: "ex might", affects: "all" },
+        { value: ({ weapons, omegaPrefix }) => countOmegaWeapons(weapons, omegaPrefix), statName: "dmg cap", affects: "all" }
+    ],
+
+    "voltage": {
+        "I": [{ value: voltageValue(4), statName: "ex might (sp)", affects: "all" }],
+        "II": [{ value: voltageValue(8), statName: "ex might (sp)", affects: "all" }]
+    },
+
+    "zenith art": {
+        "elementSuffix": [
+            { value: 10, statName: "skill dmg cap", affects: "<element>" },
+            { value: 10, statName: "ca dmg cap", affects: "<element>" }
+        ]
+    },
+
+    "zenith strike": {
+        "elementSuffix": [
+            { value: 10, statName: "ca dmg cap", affects: "<element>" },
+            { value: 5, statName: "na dmg cap", affects: "<element>" }
+        ]
+    },
+
     /// Uniques
+    //draconic weapons and draconic weapons provenance
+    "Wilnas's Firestorm": [{ value: (i) => ProgressionFormula(i.turn, 2, 25), statName: "ex might", affects: "element:fire" }],
+    "Wamdus's Flood": [{ value: (i) => ProgressionFormula(i.turn, 2, 25), statName: "ex might", affects: "element:water" }],
+    "Galleon's Landslide": [{ value: (i) => ProgressionFormula(i.turn, 2, 25), statName: "ex might", affects: "element:earth" }],
+    "Ewiyar's Gale": [{ value: (i) => ProgressionFormula(i.turn, 2, 25), statName: "ex might", affects: "element:wind" }],
+    "Lu Woh's Authority": [{ value: (i) => ProgressionFormula(i.turn, 2, 25), statName: "ex might", affects: "element:light" }],
+    "Fediel's Eclipse": [{ value: (i) => ProgressionFormula(i.turn, 2, 25), statName: "ex might", affects: "element:dark" }],
+
     //exaltos
     "Odious Exalto Ardendi": [
         { value: 25, statName: "fire odious", aura: "Taboo Doomfire's" }
@@ -884,6 +1099,7 @@ const summonAuraData = {
 
         }
     },
+
     2040028000: {
         "main": {
             0: [{ value: 50, aura: "Oceansoul's" }],
@@ -1060,21 +1276,30 @@ function StaminaFormula(hp, size, sl, coef) {
     else if (sl <= 20) res = Math.pow(hp / (coef - (15 + (0.4 * (sl-15)))), 2.9) + 2.1;
     else if (sl < 25) res = Math.pow(hp / coef - (17 + 0.34 * (sl-20)), 2.9) + 2.1;
     else res = Math.pow(hp / (coef - 18.7), 2.9) + 2.1;
-    return Math.round(res * 10000) / 10000;
+    return res;
 }
 
 function EnmityFormula(hp, coef) {
     let invhp = (100 - hp) / 100;
     let res = coef * ((1 + 2 * invhp) * invhp);
-    return Math.round(res * 10000) / 10000;
+    return res;
 }
 
 function GarrisonFormula(hp, coef) {
     let invhp = (100 - hp) / 100;
     let res = coef * (-Math.pow(invhp, 3) + 4 * invhp);
-    return Math.round(res * 10000) / 10000;
+    return res;
 }
 
-function ProgressionFormula(turn, value, limit = Number.POSITIVE_INFINITY) {
+function HPScalingFormula(hp, atFullHP, atZeroHP) {
+    let value = atFullHP * (hp / 100) + atZeroHP * ((100 - hp) / 100);
+    return value;
+}
+
+function ProgressionFormula(turn, value, limit) {
     return Math.min(value * turn, limit);
+}
+
+function HasElementalAuraBoost(info, element) {
+    return (auraPrefixesByElement[element] ?? []).some(aura => (info.auraBoosts?.[aura] ?? 0) >= 280);
 }

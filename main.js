@@ -21,7 +21,11 @@ let filters = {
 }
 let unlimited = false;
 let jp = false;
-let showWiki = false;
+let rightSideContent = "none";
+let gridStatsUpdateQueued = false;
+let gridStatsHP = { mc: 100, char1: 100, char2: 100, char3: 100 };
+let gridStatsTurn = 1;
+let gridStatsInputTimer = null;
 let djeeta = true;
 let enforcePossibleGrid = false;
 
@@ -273,6 +277,7 @@ window.onload = async (e) => {
     InitWeaponsContainer();
 
     importURL(new URLSearchParams(window.location.search));
+    scheduleGridStatsUpdate();
 };
 
 const optionSets = {
@@ -564,7 +569,9 @@ function setupStaticButtons() {
 
     document.querySelector("#help-button").onclick = showHelpPopup;
 
-    if (getSetLocalStorage("showWiki") == true) toggleWikiControls();
+    const savedRightSideContent = getSetLocalStorage("rightSideContent");
+    setRightSideContent(["none", "wiki", "stats"].includes(savedRightSideContent)
+        ? savedRightSideContent : getSetLocalStorage("showWiki") === true ? "wiki" : "none");
     if (getSetLocalStorage("lang") == "jp") toggleLang("jp");
     enforcePossibleGrid = getSetLocalStorage("enforcePossibleGrid") === true;
     djeeta = getSetLocalStorage("djeeta") !== false;
@@ -601,10 +608,193 @@ function toggleLang(lang) {
     });
 }
 
-function toggleWikiControls() {
-    showWiki = !showWiki;
-    getSetLocalStorage("showWiki", showWiki);
-    document.querySelector("#wiki-controls").classList.toggle("hide");
+function setRightSideContent(content) {
+    rightSideContent = content;
+    getSetLocalStorage("rightSideContent", content);
+    document.querySelector("#wiki-controls").classList.toggle("hide", content !== "wiki");
+    document.querySelector("#grid-stats").classList.toggle("hide", content !== "stats");
+    scheduleGridStatsUpdate();
+}
+
+function scheduleGridStatsUpdate() {
+    if (rightSideContent !== "stats" || gridStatsUpdateQueued) return;
+    gridStatsUpdateQueued = true;
+    queueMicrotask(() => {
+        gridStatsUpdateQueued = false;
+        if (rightSideContent === "stats") renderGridStats();
+    });
+}
+
+async function importClipboardURL() {
+    let text;
+    try {
+        text = await navigator.clipboard.readText();
+    } catch (error) {
+        console.error("Could not read the clipboard.", error);
+        alert(jp ? "クリップボードを読み取れませんでした。" : "Could not read the clipboard.");
+        return;
+    }
+
+    let url;
+    try {
+        url = new URL(text.trim());
+    } catch (error) {
+        console.error("Clipboard does not contain a valid URL.", error);
+        alert(jp ? "クリップボードに有効なURLがありません。" : "The clipboard does not contain a valid URL.");
+        return;
+    }
+    if (!["http:", "https:"].includes(url.protocol) || !["c", "w", "s", "mc"].every(key => url.searchParams.has(key))) {
+        alert(jp ? "クリップボードに有効な編成URLがありません。" : "The clipboard does not contain a valid grid URL.");
+        return;
+    }
+    try {
+        importURL(url.searchParams);
+    } catch (error) {
+        console.error("Could not import the grid URL.", error);
+        alert(jp ? "編成URLをインポートできませんでした。" : "Could not import the grid URL.");
+    }
+}
+
+function renderGridStats() {
+    clearTimeout(gridStatsInputTimer);
+    gridStatsInputTimer = null;
+    calcData.wSkills = [];
+    calcData.sSkills = [];
+    calcData.chars = {};
+    calcData.weaps = [];
+    for (const slot of ["mh", ...Array.from({ length: 12 }, (_, i) => `wp${i + 1}`)]) {
+        const button = document.querySelector(`#${slot}`);
+        const weapon = weapons?.[button.dataset.itemId];
+        if (!weapon) continue;
+        const level = uncapLevels[teamData[`${slot}Trans`] ?? teamData[`${slot}Uncap`]] ?? 250;
+        const skills = ["skill1", "skill2", "skill3", "skill4"].map(key => resolveSkillAtLevel(weapon[key], level)).filter(skill => skill?.name);
+        calcData.weaps.push({ slot, id: button.dataset.itemId, type: weapon.type, skills });
+        for (const skill of skills) {
+            addWeaponSkillCalcData(skill, slot);
+        }
+        if (teamData[`${slot}Awk`]) addAwakeningStats(button, weapon, teamData[`${slot}Awk`]);
+    }
+    for (const slot of ["s-main", "s-support", "s1", "s2", "s3", "s4", "s-sub1", "s-sub2"]) {
+        const button = document.querySelector(`#${slot}`);
+        if (button.dataset.itemId) addSummonAuraCalc(slot, button.dataset.itemId, teamData[`${slot}Uncap`]);
+    }
+
+    const slots = ["mc", "char1", "char2", "char3"];
+    const columns = slots.map(slot => {
+        const button = document.querySelector(`#${slot}`);
+        if (!button.dataset.itemId) return null;
+        if (slot === "mc") {
+            const mainhand = weapons?.[document.querySelector("#mh").dataset.itemId];
+            calcData.chars[slot] = { tags: mainhand ? [`element:${mainhand.element.toLowerCase()}`] : [] };
+        } else {
+            const char = characters[button.dataset.itemId];
+            calcData.chars[slot] = { tags: [`element:${char.element}`, ...char.weapon.map(w => `weapon:${w}`), ...char.race.map(r => `race:${r}`)].map(tag => tag.toLowerCase()) };
+        }
+        return { button, stats: calcCharStats(slot, gridStatsHP[slot], gridStatsTurn) };
+    });
+
+    const table = document.querySelector("#grid-stats-table");
+    table.replaceChildren();
+    const header = table.createTHead();
+    const head = header.insertRow();
+    head.appendChild(document.createElement("th"));
+    const hpRow = header.insertRow();
+    const hpLabel = document.createElement("th");
+    hpLabel.textContent = "HP %";
+    hpLabel.scope = "row";
+    hpRow.appendChild(hpLabel);
+    const dirtySlots = new Set();
+    const scheduleInputUpdate = () => {
+        clearTimeout(gridStatsInputTimer);
+        gridStatsInputTimer = setTimeout(() => {
+            dirtySlots.forEach(index => {
+                if (columns[index]) columns[index].stats = calcCharStats(slots[index], gridStatsHP[slots[index]], gridStatsTurn);
+            });
+            dirtySlots.clear();
+            gridStatsInputTimer = null;
+            renderRows();
+        }, 150);
+    };
+    const turnInput = document.querySelector("#grid-stats-turn");
+    turnInput.value = gridStatsTurn;
+    const updateTurn = turn => {
+        if (!Number.isSafeInteger(turn) || turn < 1) return;
+        gridStatsTurn = turn;
+        columns.forEach((column, i) => { if (column) dirtySlots.add(i); });
+        scheduleInputUpdate();
+    };
+    turnInput.oninput = () => updateTurn(turnInput.valueAsNumber);
+    turnInput.onwheel = event => {
+        if (event.deltaY === 0) return;
+        event.preventDefault();
+        const turn = Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, gridStatsTurn + (event.deltaY < 0 ? 1 : -1) * (event.shiftKey ? 10 : 1)));
+        turnInput.value = turn;
+        updateTurn(turn);
+    };
+    columns.forEach((column, i) => {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        const image = document.createElement("img");
+        image.alt = column ? teamData[slots[i]] : (slots[i] === "mc" ? "MC" : `Character ${i}`);
+        image.src = column ? column.button.style.backgroundImage.slice(4, -1).replace(/^["']|["']$/g, "").replace(/\/(characters|classes)\/tall\//, "/$1/square/") : "assets/empty-char-s.jpg";
+        if (slots[i] === "mc") image.onclick = importClipboardURL;
+        cell.appendChild(image);
+        head.appendChild(cell);
+        const hpCell = document.createElement("td");
+        const hpInput = document.createElement("input");
+        hpInput.type = "number";
+        hpInput.min = "0";
+        hpInput.max = "100";
+        hpInput.step = "any";
+        hpInput.required = true;
+        hpInput.value = gridStatsHP[slots[i]];
+        hpInput.setAttribute("aria-label", `${image.alt} HP %`);
+        hpInput.title = "HP: 0–100%";
+        const updateHP = hp => {
+            if (!Number.isFinite(hp) || hp < 0 || hp > 100) return;
+            gridStatsHP[slots[i]] = hp;
+            dirtySlots.add(i);
+            scheduleInputUpdate();
+        };
+        hpInput.oninput = () => updateHP(hpInput.valueAsNumber);
+        hpInput.addEventListener("wheel", event => {
+            if (event.deltaY === 0) return;
+            event.preventDefault();
+            const current = gridStatsHP[slots[i]];
+            const direction = event.deltaY < 0 ? 1 : -1;
+            const next = event.ctrlKey
+                ? (direction > 0 ? Math.floor(current / 25) + 1 : Math.ceil(current / 25) - 1) * 25
+                : current + direction * (event.shiftKey ? 10 : 1);
+            const hp = Math.min(100, Math.max(0, next));
+            hpInput.value = hp;
+            updateHP(hp);
+        }, { passive: false });
+        hpCell.appendChild(hpInput);
+        hpRow.appendChild(hpCell);
+    });
+    const body = table.createTBody();
+    function renderRows() {
+        body.replaceChildren();
+        const statNames = new Set(columns.flatMap(column => column ? column.stats.map(stat => stat.statName) : []));
+        [...statNames].sort((a, b) => gridSkillCaps[a].sortOrder - gridSkillCaps[b].sortOrder).forEach(name => {
+            const row = body.insertRow();
+            const label = document.createElement("th");
+            label.scope = "row";
+            label.textContent = name;
+            row.appendChild(label);
+            columns.forEach(column => {
+                const cell = row.insertCell();
+                if (column) {
+                    const value = column.stats.filter(stat => stat.statName === name).reduce((sum, stat) => sum + stat.value, 0);
+                    cell.textContent = new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(value);
+                    if (Number.isFinite(gridSkillCaps[name].cap) && value >= gridSkillCaps[name].cap) {
+                        cell.classList.add("capped-stat");
+                    }
+                }
+            });
+        });
+    }
+    renderRows();
 }
 
 function showHelpPopup() {
@@ -621,7 +811,12 @@ function showHelpPopup() {
             <option value="en">English</option>
             <option value="jp" ${jp ? "selected" : ""}>日本語</option>
         </select>
-        <span data-enlabel="Show Wiki Import/Export" data-jplabel="gbf.wiki の表示設定"></span><input type=checkbox id="wiki-toggle" ${showWiki ? "checked" : ""}/>
+        <label for="right-side-select" data-enlabel="Right Side Content" data-jplabel="右側の表示"></label>
+        <select id="right-side-select">
+            <option value="none" data-enlabel="None" data-jplabel="なし" ${rightSideContent === "none" ? "selected" : ""}></option>
+            <option value="wiki" data-enlabel="Wiki Import/Export" data-jplabel="Wiki インポート・エクスポート" ${rightSideContent === "wiki" ? "selected" : ""}></option>
+            <option value="stats" data-enlabel="Grid Stats" data-jplabel="編成ステータス" ${rightSideContent === "stats" ? "selected" : ""}></option>
+        </select>
         <div class="setting-label"><span data-enlabel="Enforce Possible Grid" data-jplabel="編成制限を適用"></span><button type="button" class="setting-help" id="possible-grid-help">?</button></div><input type=checkbox id="possible-grid-toggle" ${enforcePossibleGrid ? "checked" : ""}/>
         <label for="mc-gender-select" data-enlabel="MC" data-jplabel="主人公"></label>
         <select id="mc-gender-select">
@@ -664,8 +859,8 @@ function showHelpPopup() {
         toggleLang(e.target.value);
         updateHelp();
     }
-    popup.querySelector("#wiki-toggle").onchange = (e) => {
-        toggleWikiControls();
+    popup.querySelector("#right-side-select").onchange = (e) => {
+        setRightSideContent(e.target.value);
     }
     popup.querySelector("#possible-grid-toggle").onchange = (e) => {
         enforcePossibleGrid = e.target.checked;
@@ -677,6 +872,7 @@ function showHelpPopup() {
         getSetLocalStorage("djeeta", djeeta);
         const mc = document.querySelector("#mc");
         if (mc.dataset.itemId) setButtonBackground(mc, null, "classes", null, mc.dataset.itemId);
+        scheduleGridStatsUpdate();
     }
     popup.querySelector("#close-popup-button").onclick = () => {
         if (tooltip) tooltip.destroy();
@@ -785,7 +981,7 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
         button.querySelector(".class-gear").remove();
     }
 
-    calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != button.id);
+    calcData.wSkills = calcData.wSkills.filter(s => s.addedBy !== button.id && s.addedBy !== `${button.id}Awk`);
     if (button.dataset.options === "characters") delete calcData.chars[button.id.replace("char", "")];
     if (button.dataset.options === "summons") calcData.sSkills = calcData.sSkills.filter(s => s.addedBy != button.id);
     delete teamData[button.id];
@@ -796,6 +992,7 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
 
     if (button.dataset.itemId) button.dataset.itemId = "";
     if (!keepDropdown) hideDropdown();
+    scheduleGridStatsUpdate();
 }
 
 function removeQuickSummonButton(button) {
@@ -989,7 +1186,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
         }
     }
     Object.keys(teamData)?.filter(key => key === button.id || key.match(new RegExp(`${button.id}[^\\d]`))).forEach(key => delete teamData[key]);
-    calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != button.id);
+    calcData.wSkills = calcData.wSkills.filter(s => s.addedBy !== button.id && s.addedBy !== `${button.id}Awk`);
 
     let itemName = selectedOption.label;
     if (id == button.dataset.itemId && !button.id == "s-main") {
@@ -1087,6 +1284,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
         teamData[button.id] = selectedOption.label;
     }
     if (optionSet === "weapons" && selections.length) restoreWeaponSkills(button, selections);
+    scheduleGridStatsUpdate();
 }
 
 function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
@@ -1411,6 +1609,8 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
                 delete teamData[button.id + "Trans"];
                 addWeaponSkills(button, id, uncap, true);
             }
+            if (optionSet == "summons") addSummonAuraCalc(button.id, id, uncap);
+            scheduleGridStatsUpdate();
         }
         button.appendChild(uncapButton);
     }
@@ -1460,8 +1660,10 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
                     if (button.id == "s-main") addSummonUncapButtons(Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0], id, newUncap, newTrans);
                     setButtonBackground(button, selectedOption, optionSet, li.dataset.trans, button.dataset.itemId);
                     if (optionSet == "weapons") addWeaponSkills(button, id, newUncap, true);
+                    if (optionSet == "summons") addSummonAuraCalc(button.id, id, newUncap);
                     uncapButton.querySelector("#uncap-dropdown")?.remove();
                     uncapButton.onclick = openTransDropdown;
+                    scheduleGridStatsUpdate();
                 }
             });
             uncapButton.appendChild(dropdown);
@@ -1519,6 +1721,8 @@ function addSummonUncapButtons(button, id, uncap, trans) {
             if (tr = uncapDiv.querySelector(".trans-star")) tr.dataset.trans = "";
         }
         if (button.id == "s-main") addUncapButton(Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0], "summons", null, Math.min(5, u), id, teamData[button.id + "Trans"]);
+        addSummonAuraCalc(button.id, id, u);
+        scheduleGridStatsUpdate();
     }
     if (maxUncap == 6) {
         trans = teamData[button.id + "Trans"] = trans ? trans : uncap == 6 ? "t5" : null;
@@ -1614,6 +1818,7 @@ function addAwakeningButton(button, id, iAwk) {
                 delete teamData[button.id + "Awk"];
                 awkButton.style.backgroundImage = `url(assets/Awakening_Empty.png)`;
             }
+            scheduleGridStatsUpdate();
         }
         awkButton.click();
         button.appendChild(awkButton);
@@ -1667,6 +1872,7 @@ function addAwakeningButton(button, id, iAwk) {
                 awkButton.dataset.awk = li.dataset.awk;
                 closeAwakeningDropdown(e);
                 addAwakeningStats(button, weapons[id], li.dataset.awk);
+                scheduleGridStatsUpdate();
             }
         });
         awkButton.appendChild(dropdown);

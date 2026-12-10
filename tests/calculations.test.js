@@ -129,12 +129,11 @@ test("Odious enmity and garrison use HP-dependent formulas at both skill levels"
         for (const hp of [100, 50, 0]) {
             const inv = (100 - hp) / 100;
             const values = JSON.parse(evaluate(`JSON.stringify(calcData.wSkills.map(s => s.value({hp: ${hp}})))`));
-            const rounded = value => Math.round(value * 10000) / 10000;
             assert.deepEqual(values, [
-                rounded(enmity * (1 + 2 * inv) * inv),
-                rounded(garrison * (1 + 2 * inv) * inv),
-                rounded(garrison * (-(inv ** 3) + 4 * inv)),
-                rounded(garrison * (-(inv ** 3) + 4 * inv))
+                enmity * ((1 + 2 * inv) * inv),
+                garrison * ((1 + 2 * inv) * inv),
+                garrison * (-(inv ** 3) + 4 * inv),
+                garrison * (-(inv ** 3) + 4 * inv)
             ]);
         }
     }
@@ -158,11 +157,37 @@ test("Omega and Optimus Garrison use their HP-dependent defense coefficients", (
             assert.equal(calculator.warnings, 0, name);
             for (const hp of [100, 50, 0]) {
                 const inverseHp = (100 - hp) / 100;
-                const expected = Math.round(coefficient * (-(inverseHp ** 3) + 4 * inverseHp) * 10000) / 10000;
+                const expected = coefficient * (-(inverseHp ** 3) + 4 * inverseHp);
                 const actual = vm.runInContext(`calcData.wSkills[0].value({ hp: ${hp} })`, calculator.context);
                 assert.equal(actual, expected, `${name} SL${[10, 15, 20][index]} HP${hp}`);
             }
         }
+    }
+});
+
+test("HP-dependent weapon skills retain full precision through character calculations", () => {
+    const calculator = createCalculator();
+    for (const name of ["Fire's Enmity", "Hellfire's Garrison", "Hellfire's Stamina", "Blaze's Exertion"]) {
+        calculator.addSkill(name);
+    }
+    assert.equal(calculator.warnings, 0);
+
+    const hp = 67.1234567;
+    const inv = (100 - hp) / 100;
+    const expected = {
+        enmity: 7 * ((1 + 2 * inv) * inv),
+        def: 10 * (-(inv ** 3) + 4 * inv),
+        stamina: Math.pow(hp / 50, 2.9) + 2.1,
+        da: 20 * (hp / 100) + 5 * ((100 - hp) / 100),
+        ta: 20 * (hp / 100) + 5 * ((100 - hp) / 100)
+    };
+    const actual = JSON.parse(vm.runInContext(`
+        calcData.chars["1"] = { tags: ["element:fire"] };
+        JSON.stringify(Object.fromEntries(calcCharStats("1", ${hp}).map(s => [s.statName, s.value])));
+    `, calculator.context));
+    assert.deepEqual(actual, expected);
+    for (const value of Object.values(actual)) {
+        assert.notEqual(value, Math.round(value * 10000) / 10000);
     }
 });
 
@@ -180,11 +205,10 @@ test("Odious Exalto boosts only its matching element and progression caps each w
         calculator.addSkill(`Taboo ${prefix}'s Progression III`);
         vm.runInContext(`teamData.wp2Uncap = "4"; addWeaponSkillCalcData({ name: "Taboo ${prefix}'s Progression III" }, "wp2"); calcData.chars["1"] = { tags: ["element:${element}"] };`, calculator.context);
         logs.length = 0;
-        vm.runInContext('calcCharStats("1", 100, 2)', calculator.context);
-        assert.ok(Math.abs(logs[0][0].value - 3.6 * 2) < 1e-10);
-        logs.length = 0;
-        vm.runInContext('calcCharStats("1", 100, 20)', calculator.context);
-        assert.equal(logs[0][0].value, 30);
+        const early = vm.runInContext('calcCharStats("1", 100, 2)', calculator.context);
+        assert.ok(Math.abs(early[0].value - 3.6 * 2) < 1e-10);
+        const late = vm.runInContext('calcCharStats("1", 100, 20)', calculator.context);
+        assert.equal(late[0].value, 37.5);
         assert.equal(calculator.warnings, 0);
     }
 });
@@ -198,8 +222,8 @@ test("Odious progression uses SL10 and SL15 rates without an unrelated Exalto bo
     calculator.addSkill("Taboo Allowater's Progression III");
     vm.runInContext('teamData.wp2Uncap = "4"; addWeaponSkillCalcData({ name: "Taboo Allowater\'s Progression III" }, "wp2"); calcData.chars["1"] = { tags: ["element:water"] };', calculator.context);
     logs.length = 0;
-    vm.runInContext('calcCharStats("1", 100, 3)', calculator.context);
-    assert.ok(Math.abs(logs[0][0].value - (1.2 + 1.44) * 3) < 1e-10);
+    const stats = vm.runInContext('calcCharStats("1", 100, 3)', calculator.context);
+    assert.ok(Math.abs(stats[0].value - (1.2 + 1.44) * 3) < 1e-10);
     assert.equal(calculator.warnings, 0);
 });
 
@@ -277,8 +301,8 @@ test("Omega might and enmity remain separate from Optimus stats in character cal
     }
     assert.equal(calculator.warnings, 0);
     assert.deepEqual(calculator.skills.map(s => s.statName), ["omega might", "crit", "omega enmity", "might", "enmity"]);
-    vm.runInContext('calcData.chars["1"] = { tags: ["element:fire"] }; calcCharStats("1", 50)', calculator.context);
-    assert.deepEqual(JSON.parse(JSON.stringify(logs.at(-1))).map(s => [s.statName, s.value]), [
+    const stats = vm.runInContext('calcData.chars["1"] = { tags: ["element:fire"] }; calcCharStats("1", 50)', calculator.context);
+    assert.deepEqual(JSON.parse(JSON.stringify(stats)).map(s => [s.statName, s.value]), [
         ["might", 18], ["omega might", 14.5], ["enmity", 7], ["omega enmity", 7], ["crit", 6.5]
     ]);
 });
@@ -300,6 +324,297 @@ test("unique weapon skill processing preserves its stats", () => {
     assert.deepEqual(calculator.skills, [
         { value: 20, statName: "fire omega", addedBy: "wp1" }
     ]);
+});
+
+test("Draconic first skills grant matching allies 2% EX Might per turn up to 25% per weapon", () => {
+    const cases = [
+        ["Wilnas's Firestorm", "fire"],
+        ["Wamdus's Flood", "water"],
+        ["Galleon's Landslide", "earth"],
+        ["Ewiyar's Gale", "wind"],
+        ["Lu Woh's Authority", "light"],
+        ["Fediel's Eclipse", "dark"]
+    ];
+    for (const [name, element] of cases) {
+        const calculator = createCalculator();
+        calculator.addSkill(name);
+        assert.equal(calculator.warnings, 0, name);
+        vm.runInContext(`
+            calcData.chars.matching = { tags: ["element:${element}"] };
+            calcData.chars.other = { tags: ["element:${element === "fire" ? "water" : "fire"}"] };
+            calcData.sSkills = [{ aura: "Inferno's", value: 300 }];
+        `, calculator.context);
+        for (const [turn, expected] of [[1, 2], [12, 24], [13, 25], [30, 25]]) {
+            const value = vm.runInContext(`calcCharStats("matching", 100, ${turn})[0].value`, calculator.context);
+            assert.equal(value, expected, `${name}, turn ${turn}`);
+        }
+        assert.equal(vm.runInContext('calcCharStats("other").length', calculator.context), 0, name);
+        calculator.addSkill(name);
+        assert.equal(vm.runInContext('calcCharStats("matching", 100, 30)[0].value', calculator.context), 50, name);
+    }
+});
+
+test("unboosted elemental skills resolve their values and elements at every skill level", () => {
+    const prefixes = [
+        ["Blaze's", "fire"], ["Snowfall's", "water"], ["Ridge's", "earth"],
+        ["Tranquility's", "wind"], ["Glimmer's", "light"], ["Purgatory's", "dark"],
+        ["Scarlet", "fire"], ["Cobalt", "water"], ["Amber", "earth"],
+        ["Jade", "wind"], ["Golden", "light"], ["Graphite", "dark"]
+    ];
+    const skills = [
+        ["Crux", "ca dmg supp", 400000],
+        ["Maneuver", "na dmg supp", 50000],
+        ["Spectacle", "skill dmg supp", 100000],
+        ["Pact", "dmg supp", 50000],
+        ["Ascendancy", "ca dmg cap (sp)", 10],
+        ["Arts", "skill dmg cap", 20]
+    ];
+    for (const [prefix, element] of prefixes) {
+        for (const [name, statName, value] of skills) {
+            for (const uncap of ["3", "4", "5", "t5"]) {
+                const calculator = createCalculator();
+                vm.runInContext(`teamData.wp1Trans = ${JSON.stringify(uncap)}`, calculator.context);
+                calculator.addSkill(`${prefix} ${name}`);
+                assert.equal(calculator.warnings, 0, `${prefix} ${name} ${uncap}`);
+                assert.deepEqual(calculator.skills, [
+                    { value, statName, affects: `element:${element}`, addedBy: "wp1" }
+                ]);
+            }
+        }
+    }
+});
+
+test("element-suffixed skill families use the named element and their own values", () => {
+    const families = [
+        ["Strike", [["na dmg cap", 7.5]]],
+        ["Striking Art", [["skill dmg cap", 10], ["na dmg cap", 5]]],
+        ["Zenith Art", [["skill dmg cap", 10], ["ca dmg cap", 10]]],
+        ["Zenith Strike", [["ca dmg cap", 10], ["na dmg cap", 5]]]
+    ];
+    for (const [family, expected] of families) {
+        for (const element of ["Fire", "Water", "Earth", "Wind", "Light", "Dark"]) {
+            const calculator = createCalculator();
+            const name = `${family}: ${element}`;
+            calculator.addSkill(name);
+            assert.equal(calculator.warnings, 0, name);
+            assert.deepEqual(calculator.skills, expected.map(([statName, value]) => ({
+                value, statName, affects: `element:${element.toLowerCase()}`, addedBy: "wp1"
+            })), name);
+            vm.runInContext(`
+                calcData.chars.matching = { tags: ["element:${element.toLowerCase()}"] };
+                calcData.chars.other = { tags: ["element:${element === "Fire" ? "water" : "fire"}"] };
+                calcData.sSkills = [{ aura: "Inferno's", value: 300 }, { aura: "Ironflame's", value: 300 }];
+            `, calculator.context);
+            const stats = JSON.parse(vm.runInContext('JSON.stringify(calcCharStats("matching"))', calculator.context));
+            assert.deepEqual(Object.fromEntries(stats.map(s => [s.statName, s.value])), Object.fromEntries(expected), name);
+            assert.equal(vm.runInContext('calcCharStats("other").length', calculator.context), 0, name);
+        }
+    }
+});
+
+test("Strike uses supported skill levels while the other element-suffixed families are level-independent", () => {
+    for (const [uncap, value] of [["3", 5], ["4", 7.5]]) {
+        const calculator = createCalculator();
+        vm.runInContext(`teamData.wp1Trans = "${uncap}"`, calculator.context);
+        calculator.addSkill("Strike: Fire");
+        assert.equal(calculator.skills[0].value, value);
+        assert.equal(calculator.warnings, 0);
+    }
+    for (const uncap of ["5", "t5"]) {
+        const calculator = createCalculator();
+        vm.runInContext(`teamData.wp1Trans = "${uncap}"`, calculator.context);
+        calculator.addSkill("Strike: Fire");
+        assert.equal(calculator.warnings, 1);
+        assert.deepEqual(calculator.skills, []);
+        for (const family of ["Striking Art", "Zenith Art", "Zenith Strike"]) {
+            calculator.addSkill(`${family}: Water`);
+        }
+        assert.equal(calculator.skills.length, 6);
+        assert.equal(calculator.warning.title, "Missing skill data:\nStrike: Fire");
+    }
+});
+
+test("element-suffixed skills stack within existing grid caps", () => {
+    const calculator = createCalculator();
+    for (const name of ["Strike: Fire", "Striking Art: Fire", "Zenith Strike: Fire", "Zenith Strike: Fire", "Zenith Art: Fire"]) {
+        calculator.addSkill(name);
+    }
+    const stats = JSON.parse(vm.runInContext(`
+        calcData.chars["1"] = { tags: ["element:fire"] };
+        JSON.stringify(calcCharStats("1"));
+    `, calculator.context));
+    assert.deepEqual(Object.fromEntries(stats.map(s => [s.statName, s.value])), {
+        "na dmg cap": 20, "ca dmg cap": 30, "skill dmg cap": 20
+    });
+});
+
+test("element-suffixed parsing rejects unknown or malformed names and preserves unique-name precedence", () => {
+    const calculator = createCalculator();
+    for (const name of ["Unknown: Fire", "Strike: Void", "Strike: Fire extra", "Cyclonic Strike", "Strike: Fire: Water"]) {
+        calculator.addSkill(name);
+    }
+    assert.deepEqual(calculator.skills, []);
+    assert.equal(calculator.warning.title, "Missing skill data:\nUnknown: Fire\nStrike: Void\nStrike: Fire extra\nCyclonic Strike\nStrike: Fire: Water");
+    vm.runInContext('weaponSkillData["Strike: Fire"] = [{ value: 42, statName: "def", affects: "all" }]', calculator.context);
+    calculator.addSkill("Strike: Fire");
+    assert.deepEqual(calculator.skills, [{ value: 42, statName: "def", affects: "all", addedBy: "wp1" }]);
+});
+
+test("unknown Voltage and Vivification names retain missing-data warnings", () => {
+    const calculator = createCalculator();
+    for (const name of ["Excess Voltage", "Sword Voltage III", "Unknown Voltage", "Unknown's Vivification"]) {
+        calculator.addSkill(name);
+    }
+    assert.deepEqual(calculator.skills, []);
+    assert.equal(calculator.warning.title, "Missing skill data:\nExcess Voltage\nSword Voltage III\nUnknown Voltage\nUnknown's Vivification");
+});
+
+test("Fortitude supplemental damage scales with missing HP for every element", () => {
+    const prefixes = [
+        ["Blaze's", "fire"], ["Snowfall's", "water"], ["Ridge's", "earth"],
+        ["Tranquility's", "wind"], ["Glimmer's", "light"], ["Purgatory's", "dark"]
+    ];
+    for (const [prefix, element] of prefixes) {
+        const calculator = createCalculator();
+        calculator.addSkill(`${prefix} Fortitude`);
+        assert.equal(calculator.warnings, 0, prefix);
+        assert.equal(calculator.skills[0].statName, "dmg supp");
+        assert.equal(calculator.skills[0].affects, `element:${element}`);
+        assert.equal(calculator.skills[0].boostedBy, undefined);
+        for (const [hp, expected] of [[100, 10000], [50, 35000], [0, 60000]]) {
+            const actual = vm.runInContext(`calcData.wSkills[0].value({ hp: ${hp} })`, calculator.context);
+            assert.equal(actual, expected, `${prefix} Fortitude at ${hp}% HP`);
+        }
+    }
+});
+
+test("Refuge uses the wiki's published SL10 debuff resistance values", () => {
+    for (const [name, element, expected] of [
+        ["Light's Refuge", "light", 3],
+        ["Mountain's Refuge", "earth", 5],
+        ["Wind's Refuge", "wind", 3]
+    ]) {
+        const calculator = createCalculator();
+        vm.runInContext('teamData.wp1Uncap = "3"', calculator.context);
+        calculator.addSkill(name);
+
+        assert.equal(calculator.warnings, 0, name);
+        assert.deepEqual(calculator.skills.map(s => [s.statName, s.value, s.affects]), [
+            ["debuff res", expected, `element:${element}`]
+        ]);
+    }
+});
+
+test("Enforcement activates its fixed ATK and DEF values at the matching 280% aura threshold", () => {
+    const cases = [
+        ["Scarlet Enforcement", "fire", "Ironflame's"],
+        ["Cobalt Enforcement", "water", "Oceansoul's"],
+        ["Amber Enforcement", "earth", "Lifetree's"],
+        ["Jade Enforcement", "wind", "Stormwyrm's"],
+        ["Golden Enforcement", "light", "Knightcode's"],
+        ["Graphite Enforcement", "dark", "Mistfall's"]
+    ];
+    function calculate(name, element, aura, value) {
+        const calculator = createCalculator();
+        calculator.addSkill(name);
+        const stats = vm.runInContext(`
+            calcData.sSkills = [{ aura: ${JSON.stringify(aura)}, value: ${value} }];
+            calcData.chars["1"] = { tags: ["element:${element}"] };
+            JSON.stringify(Object.fromEntries(calcCharStats("1").map(s => [s.statName, s.value])));
+        `, calculator.context);
+        assert.equal(calculator.warnings, 0, name);
+        return JSON.parse(stats);
+    }
+
+    for (const [name, element, aura] of cases) {
+        const otherAura = element === "fire" ? "Oceansoul's" : "Ironflame's";
+        assert.deepEqual(calculate(name, element, aura, 279), { "ex might": 0, def: 0 }, `${name} below threshold`);
+        assert.deepEqual(calculate(name, element, aura, 280), { "ex might": 20, def: 15 }, `${name} at threshold`);
+        assert.deepEqual(calculate(name, element, otherAura, 300), { "ex might": 0, def: 0 }, `${name} ignores another element's aura`);
+    }
+});
+
+test("documented HP formulas resolve for exported Exertion, Surge, and supplemental skill names", () => {
+    const exertion = [
+        ["Blaze's Exertion", "fire"],
+        ["Snowfall's Exertion", "water"],
+        ["Ridge's Exertion", "earth"],
+        ["Tranquility's Exertion", "wind"]
+    ];
+    const exertionValues = [[100, 20], [80, 17], [60, 14], [40, 11], [20, 8], [1, 5.15], [0, 5]];
+    for (const [name, element] of exertion) {
+        const calculator = createCalculator();
+        calculator.addSkill(name);
+        assert.equal(calculator.warnings, 0, name);
+        assert.deepEqual(calculator.skills.map(s => [s.statName, s.affects]), [
+            ["da", `element:${element}`],
+            ["ta", `element:${element}`]
+        ]);
+        for (const [hp, expected] of exertionValues) {
+            const values = JSON.parse(vm.runInContext(`JSON.stringify(calcData.wSkills.map(s => s.value({ hp: ${hp} })))`, calculator.context));
+            for (const value of values) {
+                assert.ok(Math.abs(value - expected) < 1e-10, `${name} at ${hp}% HP`);
+            }
+        }
+    }
+
+    const surge = createCalculator();
+    surge.addSkill("Ridge's Surge");
+    assert.equal(surge.warnings, 0);
+    for (const [hp, expected] of [[100, 5], [80, 11], [60, 17], [40, 23], [20, 29], [1, 34.7], [0, 35]]) {
+        const values = JSON.parse(vm.runInContext(`JSON.stringify(calcData.wSkills.map(s => s.value({ hp: ${hp} })))`, surge.context));
+        for (const value of values) {
+            assert.ok(Math.abs(value - expected) < 1e-10, `Ridge's Surge at ${hp}% HP`);
+        }
+    }
+
+    const supplemental = [
+        ["Blaze's Initiation", "ca dmg supp", 100000, 600000],
+        ["Purgatory's Initiation", "ca dmg supp", 100000, 600000],
+        ["Purgatory's Marvel", "skill dmg supp", 50000, 150000],
+        ["Snowfall's Marvel", "skill dmg supp", 50000, 150000],
+        ...["Blaze's", "Glimmer's", "Purgatory's", "Ridge's", "Tranquility's"].map(prefix => [`${prefix} Persistence`, "dmg supp", 30000, 10000]),
+        ...["Blaze's", "Glimmer's", "Purgatory's", "Snowfall's", "Tranquility's"].map(prefix => [`${prefix} Quenching`, "ca dmg supp", 600000, 100000])
+    ];
+    for (const [name, statName, atFullHP, atZeroHP] of supplemental) {
+        const calculator = createCalculator();
+        calculator.addSkill(name);
+        assert.equal(calculator.warnings, 0, name);
+        assert.equal(calculator.skills[0].statName, statName);
+        for (const hp of [100, 50, 0]) {
+            const expected = atFullHP * (hp / 100) + atZeroHP * ((100 - hp) / 100);
+            const actual = vm.runInContext(`calcData.wSkills[0].value({ hp: ${hp} })`, calculator.context);
+            assert.equal(actual, expected, `${name} at ${hp}% HP`);
+        }
+    }
+});
+
+test("unboosted skills affect only matching allies, stack to their caps, and ignore auras", () => {
+    const calculator = createCalculator();
+    for (const name of ["Maneuver", "Spectacle", "Pact", "Ascendancy", "Crux", "Arts"]) {
+        for (let i = 0; i < 3; i++) calculator.addSkill(`Blaze's ${name}`);
+    }
+    const stats = vm.runInContext(`
+        calcData.sSkills = [{ aura: "Blaze's", value: 200 }];
+        calcData.chars.fire = { tags: ["element:fire"] };
+        calcData.chars.water = { tags: ["element:water"] };
+        JSON.stringify([calcCharStats("fire"), calcCharStats("water")]);
+    `, calculator.context);
+    const [fire, water] = JSON.parse(stats);
+    assert.deepEqual(Object.fromEntries(fire.map(s => [s.statName, s.value])), {
+        "ca dmg cap (sp)": 30, "ca dmg supp": 1000000,
+        "skill dmg cap": 60, "skill dmg supp": 200000, "dmg supp": 100000, "na dmg supp": 100000
+    });
+    assert.deepEqual(water, []);
+});
+
+test("unknown unboosted skills and tiers warn instead of adding stats", () => {
+    const calculator = createCalculator();
+    calculator.addSkill("Ridge's Unknown");
+    calculator.addSkill("Blaze's Maneuver II");
+    assert.equal(calculator.warnings, 1);
+    assert.equal(calculator.warning.title, "Missing skill data:\nRidge's Unknown\nBlaze's Maneuver II");
+    assert.deepEqual(calculator.skills, []);
 });
 
 test("Omega and Optimus Progression use the specified rates at each supported skill level", () => {
@@ -352,8 +667,113 @@ test("Progression values are boosted by the matching aura in character calculati
         calculator.addSkill(name);
         vm.runInContext('calcData.chars["1"] = { tags: ["element:fire"] }', calculator.context);
         logs.length = 0;
-        vm.runInContext('calcCharStats("1", 100, 2)', calculator.context);
-        assert.ok(Math.abs(logs[0][0].value - expected) < 1e-10);
+        const stats = vm.runInContext('calcCharStats("1", 100, 2)', calculator.context);
+        assert.ok(Math.abs(stats[0].value - expected) < 1e-10);
         assert.equal(calculator.warnings, 0);
     }
+});
+
+test("Progression weapon caps scale with matching auras before the grid cap", () => {
+    const cases = [
+        ["Hellfire's Progression", "Hellfire's", 10],
+        ["Ironflame's Progression II", "Ironflame's", 10],
+        ["Inferno's Progression", "Inferno's", 15],
+        ["Ironflame's Progression III", "Ironflame's", 15],
+        ["Taboo Doomfire's Progression III", "Taboo Doomfire's", 15]
+    ];
+    for (const [name, aura, cap] of cases) {
+        const calculator = createCalculator();
+        calculator.addSkill(name);
+        vm.runInContext(`calcData.chars["1"] = { tags: ["element:fire"] }`, calculator.context);
+        assert.equal(calculator.warnings, 0, name);
+        assert.equal(vm.runInContext('calcCharStats("1", 100, 100)[0].value', calculator.context), cap, `${name} without aura`);
+        vm.runInContext(`calcData.sSkills = [{ aura: ${JSON.stringify(aura)}, value: 100 }]`, calculator.context);
+        assert.equal(vm.runInContext('calcCharStats("1", 100, 100)[0].value', calculator.context), cap * 2, `${name} with aura`);
+        calculator.addSkill(name);
+        assert.equal(vm.runInContext('calcCharStats("1", 100, 100)[0].value', calculator.context), cap * 4, `${name} stacks capped weapons`);
+        vm.runInContext(`calcData.sSkills = [{ aura: ${JSON.stringify(aura)}, value: 400 }]`, calculator.context);
+        assert.equal(vm.runInContext('calcCharStats("1", 100, 100)[0].value', calculator.context), 75, `${name} respects the grid cap`);
+    }
+});
+
+test("Aegis uses wiki values for normal, Omega, and Optimus sizes", () => {
+    const cases = [
+        ["Fire's Aegis", "3", 12],
+        ["Fire's Aegis", "4", 14],
+        ["Ironflame's Aegis", "3", 12],
+        ["Ironflame's Aegis", "4", 14.5],
+        ["Ironflame's Aegis II", "5", 20],
+        ["Inferno's Aegis", "4", 21],
+        ["Terra's Aegis II", "4", 24],
+        ["Light's  Aegis", "3", 12]
+    ];
+    for (const [name, uncap, expected] of cases) {
+        const calculator = createCalculator();
+        vm.runInContext(`teamData.wp1Uncap = ${JSON.stringify(uncap)}`, calculator.context);
+        calculator.addSkill(name);
+        assert.equal(calculator.warnings, 0, name);
+        assert.deepEqual(calculator.skills.map(s => [s.statName, s.value]), [["hp", expected]], name);
+    }
+});
+
+test("Betrayal ATK applies for the first eight turns", () => {
+    for (const [uncap, value] of [["3", 8], ["4", 10]]) {
+        const calculator = createCalculator();
+        vm.runInContext(`teamData.wp1Uncap = "${uncap}"; calcData.chars["1"] = { tags: ["element:wind"] }`, calculator.context);
+        calculator.addSkill("Whirlwind's Betrayal");
+        for (const [turn, expected] of [[1, value], [8, value], [9, 0]]) {
+            const stats = vm.runInContext(`calcCharStats("1", 100, ${turn})`, calculator.context);
+            assert.equal(stats[0].value, expected, `SL${uncap === "3" ? 10 : 15}, turn ${turn}`);
+        }
+        assert.equal(calculator.warnings, 0);
+    }
+});
+
+test("Quintessence uses its published skill-level values", () => {
+    for (const [uncap, expected] of [["3", 5.5], ["4", 7]]) {
+        const calculator = createCalculator();
+        vm.runInContext(`teamData.wp1Uncap = "${uncap}"`, calculator.context);
+        calculator.addSkill("Blaze's Quintessence");
+        assert.equal(calculator.warnings, 0);
+        assert.deepEqual(calculator.skills.map(s => [s.statName, s.value]), [["dmg cap", expected]]);
+    }
+});
+
+test("Aramis, Athos, and Porthos upgrade at the matching 280% aura threshold", () => {
+    const cases = [
+        ["Scarlet Aramis", "fire", "Ironflame's", { "skill dmg cap (sp)": 15, "skill dmg amp (sp)": 5 }, { "skill dmg cap (sp)": 30, "skill dmg amp (sp)": 10 }],
+        ["Jade Aramis", "wind", "Stormwyrm's", { "skill dmg cap (sp)": 15, "skill dmg amp (sp)": 5 }, { "skill dmg cap (sp)": 30, "skill dmg amp (sp)": 10 }],
+        ["Amber Athos", "earth", "Terra's", { da: 6.25, ta: 6.25, "na dmg amp (sp)": 5 }, { da: 12.5, ta: 12.5, "na dmg amp (sp)": 10 }],
+        ["Golden Athos", "light", "Knightcode's", { da: 6.25, ta: 6.25, "na dmg amp (sp)": 5 }, { da: 12.5, ta: 12.5, "na dmg amp (sp)": 10 }],
+        ["Amber Porthos", "earth", "Taboo Famishgold's", { "cb dmg amp": 25, "fc dmg amp": 25, "ca dmg amp (sp)": 5 }, { "cb dmg amp": 50, "fc dmg amp": 50, "ca dmg amp (sp)": 10 }],
+        ["Cobalt Porthos", "water", "Oceansoul's", { "cb dmg amp": 25, "fc dmg amp": 25, "ca dmg amp (sp)": 5 }, { "cb dmg amp": 50, "fc dmg amp": 50, "ca dmg amp (sp)": 10 }]
+    ];
+
+    function calculate(name, element, auras) {
+        const calculator = createCalculator();
+        calculator.addSkill(name);
+        const auraData = JSON.stringify(auras);
+        const result = vm.runInContext(`
+            calcData.sSkills = ${auraData};
+            calcData.chars["1"] = { tags: ["element:${element}"] };
+            JSON.stringify(Object.fromEntries(calcCharStats("1").map(s => [s.statName, s.value])));
+        `, calculator.context);
+        assert.equal(calculator.warnings, 0, name);
+        return JSON.parse(result);
+    }
+
+    for (const [name, element, aura, below, atThreshold] of cases) {
+        const otherElementAura = element == "fire" ? "Terra's" : "Inferno's";
+        assert.deepEqual(calculate(name, element, [{ aura, value: 279 }]), below, `${name} below threshold`);
+        assert.deepEqual(calculate(name, element, [{ aura, value: 280 }]), atThreshold, `${name} at threshold`);
+        assert.deepEqual(calculate(name, element, [{ aura: otherElementAura, value: 300 }]), below, `${name} ignores another element's aura`);
+    }
+    assert.deepEqual(calculate("Scarlet Aramis", "fire", [
+        { aura: "Ironflame's", value: 140 },
+        { aura: "Ironflame's", value: 140 }
+    ]), cases[0][4], "same-aura sources combine to the threshold");
+    assert.deepEqual(calculate("Scarlet Aramis", "fire", [
+        { aura: "Ironflame's", value: 140 },
+        { aura: "Taboo Doomfire's", value: 140 }
+    ]), cases[0][3], "different aura types do not combine");
 });

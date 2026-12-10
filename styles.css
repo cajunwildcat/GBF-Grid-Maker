@@ -132,6 +132,42 @@ ul {
     }
 }
 
+#grid-stats {
+    margin: 5px 0 0 10px;
+    width: 340px;
+    color: #eefcfd;
+    font-family: Georgia, serif;
+    font-size: 13px;
+
+    &.hide { display: none; }
+    p { margin: 0 0 6px; }
+    .grid-stats-turn { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .grid-stats-scroll { max-height: min(790px, calc(100vh - 95px)); overflow: auto; }
+    table { width: 100%; border-collapse: collapse; background: #001e28; }
+    th, td { border: 1px solid #356c79; padding: 3px; text-align: right; }
+    td.capped-stat { color: #ffbf47; }
+    th:first-child { text-align: left; }
+    thead { position: sticky; top: 0; z-index: 1; background: #093d4d; }
+    thead img { width: 42px; height: 42px; object-fit: cover; object-position: top; display: block; margin: auto; }
+    input {
+        box-sizing: border-box;
+        width: 52px;
+        max-width: 100%;
+        padding: 3px 2px;
+        border: 1px solid #a18a6f;
+        border-radius: 3px;
+        background: #001e28;
+        color: #eefcfd;
+        font: inherit;
+        text-align: center;
+        appearance: textfield;
+    }
+    input::-webkit-inner-spin-button,
+    input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+    input:focus-visible { outline: 2px solid #62effe; }
+    input:invalid { outline: 2px solid #e65858; }
+}
+
 #filters {
     position: fixed;
     bottom: 0px;
