@@ -21,16 +21,16 @@ jobs:
       - name: Create temporary directory
         run: mkdir temp
 
-      # Loop through all branches and copy their contents, excluding repository metadata and tests
+      # Loop through all branches and copy their contents, excluding non-deployment files
       - name: Copy branch contents
         run: |
           for branch in $(git branch -r | grep -v gh-pages | grep -v HEAD | sed 's/origin\///'); do
             git checkout $branch
             if [ "$branch" = "main" ]; then
-              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' --exclude='/tests/' ./ ../temp/
+              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' --exclude='/tests/' --exclude='/.vscode/' --exclude='/AGENTS.md' --exclude='/README.md' ./ ../temp/
             else
               mkdir -p ../temp/$branch
-              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' --exclude='/tests/' ./ ../temp/$branch/
+              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' --exclude='/tests/' --exclude='/.vscode/' --exclude='/AGENTS.md' --exclude='/README.md' ./ ../temp/$branch/
             fi
           done
 
@@ -42,10 +42,10 @@ jobs:
           rsync -av --exclude='temp' ../temp/ ./
           rm -rf ../temp
 
-      # Remove unnecessary files (e.g., .github folder)
+      # Remove unnecessary files left by previous deployments
       - name: Clean up unnecessary files
         run: |
-          rm -rf .github
+          rm -rf .github .vscode
 
       # Commit and push changes to gh-pages
       - name: Commit and push changes
