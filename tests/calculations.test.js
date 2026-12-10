@@ -25,12 +25,15 @@ function createCalculator() {
     }
     vm.runInContext(`
         let teamData = { wp1: "weapon", wp1Uncap: "4" };
-        let weapons = {};
+        let weapons = [];
         let weaponIDs = {};
         enableCalcs = true;
     `, context);
     return {
         context,
+        setWeapons(weapons) {
+            vm.runInContext(`weapons = ${JSON.stringify(weapons)}`, context);
+        },
         addSkill(name) {
             vm.runInContext(`addWeaponSkillCalcData({ name: ${JSON.stringify(name)} }, "wp1")`, context);
         },
@@ -40,7 +43,7 @@ function createCalculator() {
                 affects: skill.affects,
                 boostedBy: skill.boostedBy,
                 addedBy: skill.addedBy,
-                value: typeof skill.value === "function" ? skill.value({ hp: 100 }) : skill.value
+                value: typeof skill.value === "function" ? skill.value({ hp: 100, weapons, weaponSlot: skill.addedBy }) : skill.value
             })))`, context));
         },
         get warnings() {
@@ -467,6 +470,87 @@ test("unknown Voltage and Vivification names retain missing-data warnings", () =
     }
     assert.deepEqual(calculator.skills, []);
     assert.equal(calculator.warning.title, "Missing skill data:\nExcess Voltage\nSword Voltage III\nUnknown Voltage\nUnknown's Vivification");
+});
+
+test("Clarity, Heed, Reticle, and Rigor use their skill-specific stats", () => {
+    const clarity = createCalculator();
+    clarity.addSkill("Hatred's Clarity");
+    assert.deepEqual(clarity.skills.map(({ statName, value }) => ({ statName, value })), [
+        { statName: "counter rate", value: 3 },
+        { statName: "counter dmg", value: 23.5 }
+    ]);
+    assert.equal(clarity.skills[0].boostedBy, undefined);
+    assert.equal(clarity.skills[1].boostedBy, "Hatred's");
+
+    const heed = createCalculator();
+    heed.addSkill("Inferno's Heed");
+    assert.deepEqual(heed.skills.map(({ statName, value }) => ({ statName, value })), [
+        { statName: "da", value: 3.5 },
+        { statName: "counter rate", value: 3 },
+        { statName: "counter dmg", value: 30 }
+    ]);
+    assert.equal(heed.skills[1].boostedBy, undefined);
+
+    const reticle = createCalculator();
+    reticle.addSkill("Scarlet Reticle");
+    assert.deepEqual(reticle.skills.map(({ statName, value }) => ({ statName, value })), [
+        { statName: "crit (sp)", value: 20 }
+    ]);
+
+    const rigor = createCalculator();
+    rigor.addSkill("Zion's Rigor");
+    assert.deepEqual(rigor.skills.map(({ statName, value }) => ({ statName, value })), [
+        { statName: "rigor", value: 2 }
+    ]);
+});
+
+test("Wrath counts up to ten matching weapon types and Convergence activates at four", () => {
+    const wrath = createCalculator();
+    wrath.setWeapons(Array.from({ length: 11 }, (_, i) => ({ slot: i === 0 ? "wp1" : `wp${i + 1}`, type: "sword" })));
+    wrath.addSkill("Sword's Wrath");
+    assert.deepEqual(Object.fromEntries(wrath.skills.map(({ statName, value }) => [statName, value])), {
+        "ex might (sp)": 20,
+        hp: 10,
+        da: 10,
+        ta: 10
+    });
+
+    const convergence = createCalculator();
+    convergence.setWeapons([
+        { slot: "wp1", id: "a", type: "sword" },
+        { slot: "wp2", id: "b", type: "sword" },
+        { slot: "wp3", id: "c", type: "sword" }
+    ]);
+    convergence.addSkill("Golden Convergence");
+    assert.deepEqual(convergence.skills.map(({ value }) => value), [0, 0, 0]);
+
+    convergence.setWeapons([
+        { slot: "wp1", id: "a", type: "sword" },
+        { slot: "wp2", id: "b", type: "sword" },
+        { slot: "wp3", id: "c", type: "sword" },
+        { slot: "wp4", id: "d", type: "sword" }
+    ]);
+    assert.deepEqual(Object.fromEntries(convergence.skills.map(({ statName, value }) => [statName, value])), {
+        "ex might": 40,
+        def: 25,
+        "dmg cap (sp)": 7
+    });
+});
+
+test("Sweep only affects matching-element characters with staff proficiency", () => {
+    const calculator = createCalculator();
+    calculator.addSkill("Inferno's Sweep");
+
+    const calculateFor = tags => JSON.parse(vm.runInContext(`
+        calcData.chars["1"] = { tags: ${JSON.stringify(tags)} };
+        JSON.stringify(calcCharStats("1"));
+    `, calculator.context));
+
+    assert.deepEqual(calculateFor(["element:fire", "weapon:staff"]).map(({ statName, value }) => ({ statName, value })), [
+        { statName: "might", value: 18 }
+    ]);
+    assert.deepEqual(calculateFor(["element:fire", "weapon:sword"]), []);
+    assert.deepEqual(calculateFor(["element:water", "weapon:staff"]), []);
 });
 
 test("Fortitude supplemental damage scales with missing HP for every element", () => {

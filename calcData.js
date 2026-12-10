@@ -21,7 +21,10 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
         weapons: calcData.weaps
     }
     let char = calcData.chars[charSlot];
-    let wSkills = calcData.wSkills.filter(s => char.tags.includes(s.affects) || s.affects == "all");
+    let wSkills = calcData.wSkills.filter(s =>
+        (char.tags.includes(s.affects) || s.affects == "all") &&
+        (!s.requires || s.requires.every(tag => char.tags.includes(tag)))
+    );
     wSkills = wSkills.map(s => { return { ...s } });
     let sSkills = calcData.sSkills;
 
@@ -157,14 +160,15 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
             ...stat, addedBy: weaponSlot, frame: "grid"
         })));
     }
+    else if (/^(Sword|Dagger|Spear|Axe|Staff|Gun|Gauntlet|Bow|Harp|Katana)(?:'s)? Wrath$/.test(skillName)) {
+        calcData.wSkills.push(...weaponSkillData.wrath.unboosted.map(stat => ({
+            ...stat, addedBy: weaponSlot, frame: "grid"
+        })));
+    }
     else if (skillNameParts.length === 2 && skillNameParts[1] === "Vivification" && Object.hasOwn(vivificationMods, skillNameParts[0])) {
         calcData.wSkills.push(...weaponSkillData.vivification.map(stat => ({
             ...stat, omegaPrefix: vivificationMods[skillNameParts[0]], addedBy: weaponSlot, frame: "grid"
         })));
-    }
-    else if (skillName.startsWith("Odious Exalto ")) {
-        missingSkill();
-        return;
     }
     //odious skills
     else if (odiousBoost) {
@@ -234,7 +238,9 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
                 case "<element>": affects = `element:${element}`; break;
                 default: affects = stat.affects;
             }
-            return { ...stat, affects, addedBy: weaponSlot, boostedBy: boost, frame: "grid" };
+            const result = { ...stat, affects, addedBy: weaponSlot, frame: "grid" };
+            if (!result.unboosted) result.boostedBy = boost;
+            return result;
         });
         calcData.wSkills.push(...skill);
     }
