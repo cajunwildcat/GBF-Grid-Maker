@@ -3,7 +3,7 @@
 - Follow the design and branch conventions in README.md.
 - Start project work on the `beta` branch; do not make direct commits to `main`.
 - Run `node --test` from the repository root when changing application behavior.
-- Keep the tests directory out of the gh-pages deployment.
+- Keep the tests directory and `missing-skill-data.md` out of the gh-pages deployment.
 - Do not change the URL or wiki text encodings in incompatible ways: users share grids through existing links and wiki pages. Old wiki text still loads through `v1imports.js`.
 
 ## Architecture
@@ -40,3 +40,5 @@ Progression weapon skills cap individually at 10% (medium) or 15% (big) before a
 Voltage counts equipped weapons of the source weapon's type, Resonator activates when any three equipped weapons share an ID, and Vivification counts weapons with an unlocked matching Omega skill once each. These counts include the extra weapon slots shown by the grid.
 Weapon skill stats may use `requiresWeaponSlot` to restrict the source weapon slot and `affectsSlot` to target a 1-based party slot (MC is 1, char1 is 2, etc.). Awakening stats retain their source slot for the same restrictions.
 Hraesvelgr's Mikill Las upgrades retain 100,000 supplemental damage and 10 damage cap while reducing their DA/TA penalty from -100% to -50% to 0%.
+Supremacy, True Supremacy, and Supremacy: Decimation (Xeno and Exo) and Sovereign (Astral) are unboosted EX skills; their element prefixes are in `unboostedMods`, and a leading "True" looks up the `true supremacy` family.
+Abandon grows DA and TA each turn and stops growing after 10 turns. Chain Force boosts chain burst DMG and its cap for every ally.

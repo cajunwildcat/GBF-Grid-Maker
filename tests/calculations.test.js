@@ -87,6 +87,78 @@ test("unknown skills and missing skill levels warn without adding stats", () => 
     assert.deepEqual(calculator.skills, []);
 });
 
+test("optimus Tyranny II uses massive size while other II skills keep their size", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`teamData.wp1Uncap = "5"; teamData.wp2Uncap = "5";`, calculator.context);
+    calculator.addSkill("Zion's Tyranny II");
+    calculator.addSkill("Zion's Tyranny", "wp2");
+    assert.equal(calculator.warnings, 1);
+    assert.deepEqual(calculator.skills.filter(s => s.addedBy === "wp1").map(s => [s.statName, s.value]), [["might", 25.5], ["hp cut", 10]]);
+
+    const sl15 = createCalculator();
+    vm.runInContext(`teamData.wp2Uncap = "4";`, sl15.context);
+    sl15.addSkill("Zion's Tyranny II");
+    sl15.addSkill("Zion's Aegis II", "wp2");
+    assert.equal(sl15.warnings, 0);
+    assert.deepEqual(sl15.skills.map(s => [s.addedBy, s.statName, s.value]), [
+        ["wp1", "might", 23], ["wp1", "hp cut", 10], ["wp2", "hp", 24]
+    ]);
+});
+
+test("optimus II and III skills use big ii and massive sizes", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`teamData.wp1Uncap = "5"; teamData.wp2Uncap = "5"; teamData.wp3Uncap = "5";`, calculator.context);
+    calculator.addSkill("Inferno's Might");
+    calculator.addSkill("Inferno's Might II", "wp2");
+    calculator.addSkill("Inferno's Might III", "wp3");
+    assert.equal(calculator.warnings, 0);
+    assert.deepEqual(calculator.skills.map(s => [s.addedBy, s.value]), [["wp1", 20], ["wp2", 22], ["wp3", 25.5]]);
+});
+
+test("Supremacy, True Supremacy, Decimation and Sovereign resolve their element prefixes", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`teamData.wp1Uncap = "5"; teamData.wp2Uncap = "5"; teamData.wp3Uncap = "5"; teamData.wp4Uncap = "5";`, calculator.context);
+    calculator.addSkill("Dreadflame's Supremacy");
+    calculator.addSkill("True Glacial Supremacy", "wp2");
+    calculator.addSkill("Horseman's Supremacy: Decimation", "wp3");
+    calculator.addSkill("Verglas Sovereign", "wp4");
+    assert.equal(calculator.warnings, 0);
+    assert.deepEqual(calculator.skills.map(s => [s.addedBy, s.statName, s.affects, s.boostedBy, s.value]), [
+        ["wp1", "ex might", "element:fire", undefined, 25.5],
+        ["wp2", "ex might", "element:water", undefined, 25.5],
+        ["wp2", "hp", "element:water", undefined, 16],
+        ["wp3", "ex might", "element:wind", undefined, 25.5],
+        ["wp3", "dmg cap", "element:wind", undefined, 5],
+        ["wp4", "ex might", "element:water", undefined, 37]
+    ]);
+});
+
+test("Arts and Chain Force use their skill level values", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`teamData.wp2Uncap = "5";`, calculator.context);
+    calculator.addSkill("Scarlet Arts");
+    calculator.addSkill("Chain Force", "wp2");
+    assert.equal(calculator.warnings, 0);
+    assert.deepEqual(calculator.skills.map(s => [s.addedBy, s.statName, s.affects, s.value]), [
+        ["wp1", "skill dmg cap", "element:fire", 15],
+        ["wp2", "cb dmg", "all", 60],
+        ["wp2", "cb dmg cap", "all", 40]
+    ]);
+});
+
+test("Abandon grows each turn and stops after 10 turns", () => {
+    const calculator = createCalculator();
+    calculator.addSkill("Stormwyrm's Abandon");
+    const daAtTurn = turn => vm.runInContext(`
+        calcData.chars.mc = { tags: ["element:wind"] };
+        calcCharStats("mc", 100, ${turn}).find(s => s.statName === "da").value;
+    `, calculator.context);
+    assert.equal(calculator.warnings, 0);
+    assert.equal(daAtTurn(4), 1);
+    assert.equal(daAtTurn(10), 2.5);
+    assert.equal(daAtTurn(15), 2.5);
+});
+
 test("mainhand-only and party-slot weapon skills target their intended characters", () => {
     const calculator = createCalculator();
     vm.runInContext(`

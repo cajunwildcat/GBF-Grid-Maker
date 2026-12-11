@@ -233,14 +233,21 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         const boost = skillNameParts[0];
         const skillType = skillNameParts[1]?.toLowerCase();
         let size = optimusMods[boost].size;
-        if (size === "big" && (skillType === "apotheosis" || (skillType === "aegis" && skillNameParts[2]?.toUpperCase() === "II"))) size = "big ii";
+        const tier = skillNameParts[2]?.toUpperCase();
+        // Tyranny II is massive; other skills are big ii at tier II and massive at tier III.
+        if (skillType === "tyranny" && tier === "II") size = "massive";
+        else if (tier === "II") size = "big ii";
+        else if (tier === "III") size = "massive";
+        else if (size === "big" && skillType === "apotheosis") size = "big ii";
         push(getSkillLevelStats(weaponSkillData[skillType]?.[size], skillLevel),
             { element: optimusMods[boost].element.toLowerCase(), boost });
     }
-    //unboosted non-unique mod e.g. ancestral weapons, Crux
-    else if (Object.hasOwn(unboostedMods, skillNameParts[0])) {
-        const [prefix, ...skillParts] = skillNameParts;
-        push(statsAtLevel(weaponSkillData[skillParts.join(" ").toLowerCase()]?.unboosted),
+    //unboosted non-unique mod e.g. ancestral weapons, Crux, Supremacy; "True <prefix> Supremacy" looks up "true supremacy"
+    else if (Object.hasOwn(unboostedMods, skillNameParts[0]) || (skillNameParts[0] === "True" && Object.hasOwn(unboostedMods, skillNameParts[1] ?? ""))) {
+        const isTrue = skillNameParts[0] === "True";
+        const [prefix, ...skillParts] = isTrue ? skillNameParts.slice(1) : skillNameParts;
+        const family = (isTrue ? "true " : "") + skillParts.join(" ").toLowerCase();
+        push(statsAtLevel(weaponSkillData[family]?.unboosted),
             { element: unboostedMods[prefix].toLowerCase() });
     }
     else {

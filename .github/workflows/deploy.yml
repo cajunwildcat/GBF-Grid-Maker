@@ -27,10 +27,10 @@ jobs:
           for branch in $(git branch -r | grep -v gh-pages | grep -v HEAD | sed 's/origin\///'); do
             git checkout $branch
             if [ "$branch" = "main" ]; then
-              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' --exclude='/tests/' --exclude='/.vscode/' --exclude='/AGENTS.md' --exclude='/README.md' ./ ../temp/
+              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' --exclude='/tests/' --exclude='/.vscode/' --exclude='/AGENTS.md' --exclude='/README.md' --exclude='/missing-skill-data.md' ./ ../temp/
             else
               mkdir -p ../temp/$branch
-              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' --exclude='/tests/' --exclude='/.vscode/' --exclude='/AGENTS.md' --exclude='/README.md' ./ ../temp/$branch/
+              rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.github' --exclude='temp' --exclude='/tests/' --exclude='/.vscode/' --exclude='/AGENTS.md' --exclude='/README.md' --exclude='/missing-skill-data.md' ./ ../temp/$branch/
             fi
           done
 
