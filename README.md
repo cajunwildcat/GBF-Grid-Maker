@@ -12,6 +12,9 @@ Weapon names with accented Latin letters can also be searched without accents, s
 
 Hover over weapon skill icons to see their names or selected modifiers.
 
+Click a weapon's uncap star to cycle through its available uncaps; transcendable weapons use a selection menu.
+In wiki text, transcendable weapons default to uncap 5 unless a transcendence level is specified.
+
 Middle-click a selected class, character, weapon, or summon to open its wiki page.
 
 The optional **Enforce Possible Grid** setting removes conflicting restricted weapons, character versions, and summons when enabled or when adding items. Its settings help icon summarizes the restrictions. It keeps compatible selectable weapon skills when replacing a weapon, and does not restrict the support summon. The setting is saved in the browser and is disabled by default.

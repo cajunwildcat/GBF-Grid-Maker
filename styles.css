@@ -588,6 +588,23 @@ ul {
     }
 }
 
+.weapon-uncap[data-trans="0"] {
+    background-image: url("assets/Icon_Yellow_Star.png");
+}
+
+.weapon-uncap[data-trans="3"] {
+    background-image: url("assets/Icon_Yellow_Star_Full.png");
+}
+
+.weapon-uncap[data-trans="4"][data-max-uncap="4"] {
+    background-image: url("assets/Icon_Blue_Star_Full.png");
+}
+
+.weapon-uncap[data-trans="4"][data-max-uncap="5"],
+.weapon-uncap[data-trans="4"][data-max-uncap="6"] {
+    background-image: url("assets/Icon_Blue_Star_Half.png");
+}
+
 .uncap-multi-button {
     position: absolute;
     width: 100%;

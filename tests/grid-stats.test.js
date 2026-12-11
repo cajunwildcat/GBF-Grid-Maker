@@ -6,7 +6,8 @@ const vm = require("node:vm");
 
 function createGrid() {
     class Element {
-        constructor() {
+        constructor(tagName = "") {
+            this.tagName = tagName;
             this.dataset = {};
             this.style = {};
             this.children = [];
@@ -17,7 +18,11 @@ function createGrid() {
                 toggle: (name, hidden) => { this.hidden = hidden; }
             };
         }
-        appendChild(child) { this.children.push(child); return child; }
+        appendChild(child) { child.parentElement = this; this.children.push(child); return child; }
+        remove() {
+            this.parentElement.children = this.parentElement.children.filter(child => child !== this);
+            this.parentElement = null;
+        }
         replaceChildren() { this.children = []; }
         createTHead() { return this.appendChild(new Element()); }
         createTBody() { return this.appendChild(new Element()); }
@@ -25,7 +30,15 @@ function createGrid() {
         insertCell() { return this.appendChild(new Element()); }
         setAttribute(name, value) { this[name] = value; }
         addEventListener(name, handler) { this[`on${name}`] = handler; }
-        querySelector() { return null; }
+        querySelectorAll(selector) {
+            return this.children.flatMap(child => [
+                ...((selector.startsWith(".") && child.classList.contains(selector.slice(1))) ||
+                    (selector.startsWith("#") && child.id === selector.slice(1)) ||
+                    child.tagName === selector ? [child] : []),
+                ...child.querySelectorAll(selector)
+            ]);
+        }
+        querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     }
     const elements = {};
     for (const id of ["wiki-controls", "grid-stats", "grid-stats-turn", "grid-stats-table", "mc", "char1", "char2", "char3", "mh",
@@ -50,7 +63,7 @@ function createGrid() {
         queueMicrotask() {},
         document: {
             querySelector: selector => elements[selector.slice(1)],
-            createElement: () => new Element()
+            createElement: tagName => new Element(tagName)
         },
         getSetLocalStorage(key, value = null) {
             if (value === null) return storage[key] ?? null;
@@ -497,6 +510,157 @@ test("changing a weapon uncap queues a stats refresh even when the click stops p
     `);
     grid.elements.mh.children[0].onclick({ stopPropagation() {} });
     assert.equal(grid.run("gridStatsUpdateQueued"), true);
+});
+
+test("weapon uncaps cycle through the available range and refresh level-dependent skills", () => {
+    for (const [min, max, expected] of [
+        [0, 3, [0, 3]], [3, 3, [3, 3]], [0, 4, [0, 3, 4]],
+        [3, 4, [3, 4]], [0, 5, [0, 3, 4, 5]], [3, 5, [3, 4, 5]],
+        [4, 5, [4, 5]], [5, 5, [5, 5]]
+    ]) {
+        const grid = createGrid();
+        grid.run(`
+            weapons.sword.minUncap = ${min};
+            weapons.sword.maxUncap = ${max};
+            weapons.sword.skill1 = { name: "Base", upgrades: [{ name: "Level 150", lvl: 150 }] };
+            addWeaponSkills = (button, id, uncap) => {
+                globalThis.lastSkill = resolveSkillAtLevel(weapons[id].skill1, uncapLevels[uncap]).name;
+            };
+            setButtonBackground = () => {};
+            addUncapButton(document.querySelector("#mh"), "weapons", {}, null, "sword");
+        `);
+        const star = grid.elements.mh.children[0];
+        for (const uncap of expected) {
+            star.onclick({ stopPropagation() {} });
+            assert.equal(grid.run("teamData.mhUncap"), uncap, `${min}-${max}`);
+            assert.equal(Number(star.dataset.trans), uncap);
+            if (min !== max) assert.equal(grid.context.lastSkill, uncap >= 4 ? "Level 150" : "Base");
+        }
+    }
+});
+
+test("weapon uncap imports preserve zero and normalize transcendent and out-of-range values", () => {
+    const grid = createGrid();
+    grid.run(`
+        setButtonBackground = () => {};
+        addWeaponSkills = () => {};
+        weapons.sword.minUncap = 0;
+        weapons.sword.maxUncap = 5;
+        wOptions.push({ label: "Sword", jplabel: "Sword", metatags: ["sword"] });
+        document.querySelector("#mh").dataset.options = "weapons";
+        setButtonToItem = (button, type, option, uncap, options) => addUncapButton(button, type, option, uncap, "sword", options.trans);
+        setGridData("mh", "Sword", { uncap: 0 });
+    `);
+    assert.equal(grid.run("teamData.mhUncap"), 0);
+    grid.run('weapons.sword.minUncap = 3; setGridData("mh", "Sword", { uncap: "0" })');
+    assert.equal(grid.run("teamData.mhUncap"), 3);
+    grid.run('weapons.sword.maxUncap = 6; setGridData("mh", "Sword", { uncap: "t3", trans: "t3" })');
+    assert.equal(grid.run("teamData.mhUncap"), 6);
+    assert.equal(grid.run("teamData.mhTrans"), "t3");
+    grid.run('setGridData("mh", "Sword", { uncap: "4", trans: "4" })');
+    assert.equal(grid.run("teamData.mhUncap"), 4);
+    assert.equal(grid.run("teamData.mhTrans"), undefined);
+});
+
+test("importing a transcendent weapon retains the selected art stage", () => {
+    const grid = createGrid();
+    grid.run(`
+        weapons.sword.minUncap = 3;
+        weapons.sword.maxUncap = 6;
+        setButtonBackground = (button, option, type, uncap) => { globalThis.artUncap = uncap; };
+        addWeaponSkills = () => {};
+        removeBulletDiv = () => {};
+        setButtonToItem(document.querySelector("#mh"), "weapons", { label: "Sword", metatags: ["sword"] }, "t3", { trans: "t3" });
+    `);
+    assert.equal(grid.context.artUncap, "t3");
+    assert.equal(grid.run("teamData.mhUncap"), 6);
+});
+
+test("transcendable weapon menu respects the minimum and updates uncap state", () => {
+    const grid = createGrid();
+    grid.run(`
+        weapons.sword.minUncap = 3;
+        weapons.sword.maxUncap = 6;
+        hideDropdown = () => {};
+        setButtonBackground = () => {};
+        addWeaponSkills = () => {};
+        addUncapButton(document.querySelector("#mh"), "weapons", {}, 6, "sword");
+    `);
+    const star = grid.elements.mh.children[0];
+    star.onclick({ stopPropagation() {} });
+    const options = star.querySelectorAll("li");
+    assert.deepEqual(options.map(option => option.dataset.trans), ["t5", "t4", "t3", "t2", "t1", "5", "4", "3"]);
+    assert.match(options.find(option => option.dataset.trans === "4").style.backgroundImage, /Icon_Blue_Star_Half\.png/);
+    options.at(-1).onclick({ preventDefault() {}, stopPropagation() {} });
+    assert.equal(grid.run("teamData.mhUncap"), 3);
+    assert.equal(grid.run("teamData.mhTrans"), undefined);
+    assert.equal(star.dataset.trans, "3");
+});
+
+test("wiki text omits uncap 5 for transcendable weapons but specifies their other uncaps", () => {
+    const grid = createGrid();
+    grid.run(`
+        weapons = {
+            opus: { series: "dark opus", minUncap: 3, maxUncap: 6 },
+            illustrious: { series: "illustrious", minUncap: 3, maxUncap: 6 },
+            ordinary: { maxUncap: 5 }
+        };
+        weaponIDs = { Opus: "opus", Illustrious: "illustrious", Ordinary: "ordinary" };
+        teamData = { mh: "Opus", mhUncap: 5, wp1: "Illustrious", wp1Uncap: 5, wp2: "Ordinary", wp2Uncap: 5 };
+    `);
+    let text = grid.run("exportWikiText()");
+    assert.match(text, /\|mh=Opus\n/);
+    assert.match(text, /\|wp1=Illustrious\n/);
+    assert.match(text, /\|wp2=Ordinary\n/);
+    grid.run('teamData.mhUncap = 4; teamData.wp1Uncap = 6; teamData.wp1Trans = "t5"; teamData.wp2Uncap = 4');
+    text = grid.run("exportWikiText()");
+    assert.match(text, /\|mh=Opus\|umh=4\n/);
+    assert.match(text, /\|wp1=Illustrious\|u1=t5\n/);
+    assert.match(text, /\|wp2=Ordinary\|u2=4\n/);
+    grid.run('teamData.mhUncap = 6; teamData.mhTrans = "t1"');
+    assert.match(grid.run("exportWikiText()"), /\|mh=Opus\|umh=t1\n/);
+});
+
+test("wiki imports default transcendable weapons to uncap 5 without changing other defaults", () => {
+    const grid = createGrid();
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "v1imports.js"), "utf8"), grid.context);
+    grid.context.document.querySelectorAll = () => [];
+    grid.run(`
+        weapons = {
+            opus: { series: "dark opus", minUncap: 3, maxUncap: 6 },
+            ordinary: { minUncap: 0, maxUncap: 4 }
+        };
+        weaponIDs = { Opus: "opus", Ordinary: "ordinary" };
+        wOptions.push(
+            { label: "Opus", jplabel: "Opus", metatags: ["opus"] },
+            { label: "Ordinary", jplabel: "Ordinary", metatags: ["ordinary"] }
+        );
+        document.querySelector("#mh").dataset.options = "weapons";
+        setButtonToItem = (button, type, option, uncap, options) => {
+            addUncapButton(button, type, option, uncap, option.metatags[0], options.trans);
+            teamData[button.id] = option.label;
+        };
+        importWikiTextV2("{{TeamSpread|mh=Opus|wp1=Ordinary}}");
+    `);
+    assert.equal(grid.run("teamData.mhUncap"), 5);
+    assert.equal(grid.run("teamData.mhTrans"), undefined);
+    assert.equal(grid.run("teamData.wp1Uncap"), 4);
+    grid.context.wikiText = grid.run("exportWikiText()");
+    grid.run("importWikiTextV2(wikiText)");
+    assert.equal(grid.run("teamData.mhUncap"), 5);
+    assert.equal(grid.run("teamData.wp1Uncap"), 4);
+    grid.run('importWikiTextV2("{{TeamSpread|mh=Opus|umh=t5}}")');
+    assert.equal(grid.run("teamData.mhUncap"), 6);
+    assert.equal(grid.run("teamData.mhTrans"), "t5");
+    grid.context.wikiText = grid.run("exportWikiText()");
+    grid.run("importWikiTextV2(wikiText)");
+    assert.equal(grid.run("teamData.mhTrans"), "t5");
+    grid.run('importWikiTextV2("{{TeamSpread|mh=Opus|umh=}}")');
+    assert.equal(grid.run("teamData.mhUncap"), 5);
+    grid.run('importDataV1("{{TeamSpread|team={{Team}}|weapons={{WeaponGridSkills|mh=Opus}}|summons={{SummonGrid}}}}")');
+    assert.equal(grid.run("teamData.mhUncap"), 5);
+    grid.run('importDataV1("{{TeamSpread|team={{Team}}|weapons={{WeaponGridSkills|mh=Opus|umh=t1}}|summons={{SummonGrid}}}}")');
+    assert.equal(grid.run("teamData.mhTrans"), "t1");
 });
 
 test("changing a summon uncap updates its aura while the stats panel is hidden", () => {

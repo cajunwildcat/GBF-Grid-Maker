@@ -1286,7 +1286,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
             console.error('Invalid option set');
             break;
     }
-    setButtonBackground(button, selectedOption, optionSet, uncap, id);
+    setButtonBackground(button, selectedOption, optionSet, optionSet == "weapons" ? teamData[button.id + "Trans"] ?? uncap : uncap, id);
     if (button.id == "s-main") Array(...document.querySelectorAll("#s-main")).filter(e => e.dataset.itemId != id).forEach(e => setButtonToItem(e, optionSet, selectedOption, uncap, options));
     if (optionSet !== "skills" && optionSet.includes("Skill")) {
         teamData[button.id] = selectedOption.metatags[0];
@@ -1595,6 +1595,46 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
         case "summons": maxUncap = summons[id].maxUncap; break;
         case "weapons": maxUncap = weapons[id].maxUncap; break;
     }
+    if (optionSet == "weapons") {
+        const minUncap = weapons[id].minUncap ?? 0;
+        const transcendent = /^t[1-5]$/.test(trans) ? trans : /^t[1-5]$/.test(uncap) ? uncap : null;
+        if (transcendent && maxUncap === 6) {
+            uncap = 6;
+            trans = transcendent;
+        } else {
+            const requested = uncap == null ? maxUncap : Number(uncap);
+            if (!Number.isFinite(requested)) console.warn(`Invalid weapon uncap ${uncap} for ${id}; using maximum.`);
+            const bounded = Number.isFinite(requested) ? Math.min(maxUncap, Math.max(minUncap, requested)) : maxUncap;
+            const choices = [0, 3, 4, 5, 6].filter(value => value >= minUncap && value <= maxUncap);
+            uncap = choices.filter(value => value <= bounded).at(-1) ?? choices[0];
+            trans = uncap === 6 ? "t5" : null;
+        }
+        if (trans) teamData[button.id + "Trans"] = trans;
+        else delete teamData[button.id + "Trans"];
+        if (maxUncap < 6) {
+            const choices = [0, 3, 4, 5].filter(value => value >= minUncap && value <= maxUncap);
+            teamData[button.id + "Uncap"] = uncap;
+            const uncapButton = document.createElement("button");
+            uncapButton.classList.add("uncap-select");
+            uncapButton.classList.add("uncap");
+            uncapButton.classList.add("weapon-uncap");
+            uncapButton.dataset.maxUncap = maxUncap;
+            uncapButton.dataset.trans = uncap;
+            uncapButton.title = "Cycle Uncap";
+            uncapButton.onclick = (e) => {
+                e.stopPropagation();
+                if (choices.length < 2) return;
+                uncap = choices[(choices.indexOf(uncap) + 1) % choices.length];
+                uncapButton.dataset.trans = uncap;
+                teamData[button.id + "Uncap"] = uncap;
+                setButtonBackground(button, selectedOption, optionSet, uncap, id);
+                addWeaponSkills(button, id, uncap, true);
+                scheduleGridStatsUpdate();
+            };
+            button.appendChild(uncapButton);
+            return uncap;
+        }
+    }
     if (uncap == null) {
         if (optionSet == "characters") uncap = 4;
         else uncap = maxUncap;
@@ -1629,11 +1669,15 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
         button.appendChild(uncapButton);
     }
     else if (maxUncap === 6) {
-        teamData[button.id + "Trans"] = trans ? trans : uncap == 6 ? "t5" : null;
+        if (optionSet != "weapons") teamData[button.id + "Trans"] = trans ? trans : uncap == 6 ? "t5" : null;
         teamData[button.id + "Uncap"] = uncap;
         uncapButton = document.createElement("button");
         uncapButton.classList.add("uncap-select");
         uncapButton.classList.add("uncap");
+        if (optionSet == "weapons") {
+            uncapButton.classList.add("weapon-uncap");
+            uncapButton.dataset.maxUncap = maxUncap;
+        }
         uncapButton.dataset.trans = trans ? trans : uncap == 6 ? "t5" : uncap;
         uncapButton.title = "Select Uncap";
         uncapButton.onclick = openTransDropdown;
@@ -1648,15 +1692,25 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
             let dropdown = document.createElement("div");
             dropdown.classList.add("dropdown");
             dropdown.id = "uncap-dropdown";
-            dropdown.innerHTML = `<ul id='options-list'>
-                <li data-trans="t5" style="background-image: url('./assets/Icon_Transcend_Star_5.png');"></li>
-                <li data-trans="t4" style="background-image: url('./assets/Icon_Transcend_Star_4.png');"></li>
-                <li data-trans="t3" style="background-image: url('./assets/Icon_Transcend_Star_3.png');"></li>
-                <li data-trans="t2" style="background-image: url('./assets/Icon_Transcend_Star_2.png');"></li>
-                <li data-trans="t1" style="background-image: url('./assets/Icon_Transcend_Star_1.png');"></li>
-                <li data-trans="5" style="background-image: url('./assets/Icon_Blue_Star_Full.png');"></li>
-                <li data-trans="4" style="background-image: url('./assets/Icon_Blue_Star.png');"></li>
-                </ul>`;
+            const choices = [
+                ["t5", "Icon_Transcend_Star_5.png"], ["t4", "Icon_Transcend_Star_4.png"],
+                ["t3", "Icon_Transcend_Star_3.png"], ["t2", "Icon_Transcend_Star_2.png"],
+                ["t1", "Icon_Transcend_Star_1.png"], ["5", "Icon_Blue_Star_Full.png"],
+                ["4", optionSet == "weapons" ? "Icon_Blue_Star_Half.png" : "Icon_Blue_Star.png"]
+            ];
+            if (optionSet == "weapons") {
+                choices.push(["3", "Icon_Yellow_Star_Full.png"], ["0", "Icon_Yellow_Star.png"]);
+            }
+            const list = document.createElement("ul");
+            list.id = "options-list";
+            for (const [value, icon] of choices) {
+                if (optionSet == "weapons" && !value.startsWith("t") && Number(value) < (weapons[id].minUncap ?? 0)) continue;
+                const li = document.createElement("li");
+                li.dataset.trans = value;
+                li.style.backgroundImage = `url('./assets/${icon}')`;
+                list.appendChild(li);
+            }
+            dropdown.appendChild(list);
             dropdown.querySelectorAll("li").forEach(li => {
                 li.onclick = (e) => {
                     e.preventDefault();
@@ -1670,6 +1724,7 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
                         newUncap = teamData[button.id + "Uncap"] = parseInt(li.dataset.trans);
                         delete teamData[button.id + "Trans"];
                     }
+                    uncapButton.dataset.trans = li.dataset.trans;
                     uncapButton.style.backgroundImage = li.style.backgroundImage;
                     if (button.id == "s-main") addSummonUncapButtons(Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0], id, newUncap, newTrans);
                     setButtonBackground(button, selectedOption, optionSet, li.dataset.trans, button.dataset.itemId);
@@ -2104,8 +2159,9 @@ function exportWikiText() {
         let awk = teamData[weaponSlot + "Awk"];
         let bf = teamData[weaponSlot + "BF"];
         if (!weapon) return "";
-        if (index != "mh" && !(index == "1" && teamData.mc && auxClasses.includes(teamData.mc)) && ["ultima", "ccw"].includes(weapons[weaponIDs[weapon]].series)) weapon = weapon.split("(")[0].trim();
-        if ((uncap != 6 && uncap == weapons[weaponIDs[weapon]].maxUncap) || (weapons[weaponIDs[weapon]].series == "dark opus" && uncap == 5)) {
+        const weaponData = weapons[weaponIDs[weapon]];
+        if (index != "mh" && !(index == "1" && teamData.mc && auxClasses.includes(teamData.mc)) && ["ultima", "ccw"].includes(weaponData.series)) weapon = weapon.split("(")[0].trim();
+        if (uncap != 6 && (uncap == weaponData.maxUncap || (weaponData.maxUncap == 6 && uncap == 5))) {
             uncap = null;
         }
         return `${weapon}${uncap != null ? `|u${index}=${trans ? trans : uncap}` : ""}${awk && awk != "empty" ? `|awk${index}=${awk}` : ""}${bf ? `|bf${index}=${bf}` : ""}`;
@@ -2175,12 +2231,12 @@ function importWikiTextV2(inputData) {
         setGridData(key, value);
     }
     //weapons
-    if (data.mh) setGridData("mh", data.mh, { uncap: data.umh, awk: data.awkmh, trans: data.umh });
+    if (data.mh) setGridData("mh", data.mh, { uncap: data.umh, awk: data.awkmh, trans: data.umh, wikiWeapon: true });
     for (let i = 1; i <= 12; i++) {
         let key = `wp${i}`;
         if (!data[key]) continue;
         let value = data[key];
-        setGridData(key, value, { uncap: data[`u${i}`], awk: data[`awk${i}`], trans: data[`u${i}`], bf: data[`bf${i}`] });
+        setGridData(key, value, { uncap: data[`u${i}`], awk: data[`awk${i}`], trans: data[`u${i}`], bf: data[`bf${i}`], wikiWeapon: true });
     }
     //selectable weapon skills
     if (data.opus) setImportedWeaponSkill("opusSkill2", data.opus.split(",")[0]);
@@ -2232,6 +2288,10 @@ function setImportedQuickSummon(slot) {
     else console.warn(`Quick summon slot ${slot} is unavailable.`);
 }
 
+function wikiWeaponUncap(selectedOption, uncap) {
+    return (uncap == null || uncap === "") && weapons[selectedOption.metatags[0]].maxUncap == 6 ? 5 : uncap ?? null;
+}
+
 //helper function to get correct item from optionSet
 function setGridData(key, value, options = {}) {
     try {
@@ -2247,7 +2307,8 @@ function setGridData(key, value, options = {}) {
             alert(`There was an issue reading the value for ${key}. Please double check it is spelled and capitalized correctly.`);
             return;
         }
-        setButtonToItem(button, optionSet, selectedOption, options.uncap ? options.uncap : null, options);
+        const uncap = options.wikiWeapon ? wikiWeaponUncap(selectedOption, options.uncap) : options.uncap ?? null;
+        setButtonToItem(button, optionSet, selectedOption, uncap, options);
     } catch (e) {
         console.log(e);
     }
