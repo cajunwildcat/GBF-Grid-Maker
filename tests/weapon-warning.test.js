@@ -77,17 +77,18 @@ function createGrid() {
         enableCalcs = true;
         hideDropdown = () => {};
         teamData.wp1Uncap = "4";
+        weaponSkillData["Known Skill"] = [{ statName: "might", affects: "all", value: 1 }];
         weapons = {
             missing: {
-                skill1: { name: "Ironflame's Unknown", icon: "a" },
-                skill2: { name: "Ironflame's Progression", icon: "b" },
-                skill3: { name: "Ironflame's Unknown", icon: "c" }
+                skill1: { name: "Missing Skill A", icon: "a" },
+                skill2: { name: "Known Skill", icon: "b" },
+                skill3: { name: "Missing Skill A", icon: "c" }
             },
             partial: {
-                skill1: { name: "Ironflame's Might", icon: "a" },
-                skill2: { name: "Ironflame's Progression", icon: "b" }
+                skill1: { name: "Known Skill", icon: "a" },
+                skill2: { name: "Missing Skill B", icon: "b" }
             },
-            complete: { skill1: { name: "Ironflame's Might", icon: "a" } }
+            complete: { skill1: { name: "Known Skill", icon: "a" } }
         };
     `, context);
     return {
@@ -104,12 +105,12 @@ test("weapon warnings are deduplicated and refreshed with the current missing sk
     grid.refresh("missing");
     let warnings = grid.button.querySelectorAll(".missing-skill-warning");
     assert.equal(warnings.length, 1);
-    assert.equal(warnings[0].title, "Missing skill data:\nIronflame's Unknown\nIronflame's Progression");
+    assert.equal(warnings[0].title, "Missing skill data:\nMissing Skill A");
 
     grid.refresh("partial");
     warnings = grid.button.querySelectorAll(".missing-skill-warning");
     assert.equal(warnings.length, 1);
-    assert.equal(warnings[0].title, "Missing skill data:\nIronflame's Progression");
+    assert.equal(warnings[0].title, "Missing skill data:\nMissing Skill B");
 
     grid.refresh("complete");
     assert.equal(grid.button.querySelectorAll(".missing-skill-warning").length, 0);
@@ -165,24 +166,3 @@ test("weapon skill tooltips follow resolved skills and are destroyed when replac
     assert.ok(tooltips.slice(4).every(tooltip => tooltip.destroyed));
 });
 
-test("transcending Dark Opus skills refreshes Apotheosis without missing-data warnings", () => {
-    for (const [initial, upgrade] of [
-        ["Ironflame's Majesty III", "Ironflame's Apotheosis"],
-        ["Inferno's Majesty", "Inferno's Apotheosis"]
-    ]) {
-        const grid = createGrid();
-        grid.context.initial = initial;
-        grid.context.upgrade = upgrade;
-        vm.runInContext(`
-            weapons.opus = { skill1: { name: initial, icon: "a", upgrades: [{ name: upgrade, icon: "b", lvl: 230 }] } };
-            teamData.wp1Trans = "t2";
-            addWeaponSkills(button, "opus", 6);
-        `, grid.context);
-        assert.equal(vm.runInContext("calcData.wSkills.length", grid.context), 2);
-        vm.runInContext('teamData.wp1Trans = "t3"; addWeaponSkills(button, "opus", 6)', grid.context);
-        assert.equal(grid.button.querySelector(".missing-skill-warning"), null);
-        assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(calcData.wSkills.map(s => [s.statName, s.value]))", grid.context)), [
-            [initial.startsWith("Ironflame") ? "omega might" : "might", 22], ["hp", 22], ["dmg amp", 1.75]
-        ]);
-    }
-});

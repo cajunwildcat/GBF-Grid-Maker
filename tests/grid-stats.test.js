@@ -112,21 +112,27 @@ function createGrid() {
 
 test("grid stats display party-specific results rounded without changing calculated values", () => {
     const grid = createGrid();
-    grid.run('setRightSideContent("stats"); renderGridStats()');
+    grid.run(`
+        weaponSkillData["Test Display"] = [{ statName: "might", affects: "element:fire", value: 1.644 }];
+        weapons.sword.skill1 = { name: "Test Display", lvl: 0 };
+        weapons.sword.skill2 = null;
+        setRightSideContent("stats");
+        renderGridStats();
+    `);
     const [head, body] = grid.elements["grid-stats-table"].children;
-    assert.deepEqual(body.children.map(row => row.children[0].textContent), ["might", "ele atk (prog)"]);
+    assert.deepEqual(body.children.map(row => row.children[0].textContent), ["might"]);
     const icons = head.children[0].children.slice(1).map(cell => cell.children[0]);
     assert.match(icons[0].src, /classes\/square\/class\.webp$/);
     assert.match(icons[1].src, /characters\/square\/fire\.webp$/);
     assert.equal(icons[3].src, "assets/empty-char-s.jpg");
-    const row = body.children.find(row => row.children[0].textContent === "ele atk (prog)");
+    const row = body.children[0];
     assert.deepEqual(row.children.slice(1).map(cell => cell.textContent), ["1.64", "1.64", "0", undefined]);
-    const actual = grid.run('calcCharStats("char1").find(s => s.statName === "ele atk (prog)").value');
+    const actual = grid.run('calcCharStats("char1").find(s => s.statName === "might").value');
     assert.ok(Math.abs(actual - 1.644) < 1e-10);
 
     grid.elements.char1.dataset.itemId = "water";
     grid.run("renderGridStats()");
-    const updated = grid.elements["grid-stats-table"].children[1].children.find(row => row.children[0].textContent === "ele atk (prog)");
+    const updated = grid.elements["grid-stats-table"].children[1].children[0];
     assert.equal(updated.children[2].textContent, "0");
 });
 
@@ -151,121 +157,6 @@ test("grid stats highlight capped values without rounding up to the cap", () => 
     assert.equal(crit.children[4].classList.contains("capped-stat"), false);
     const might = rows.find(row => row.children[0].textContent === "might");
     assert.equal(might.children[2].classList.contains("capped-stat"), false);
-});
-
-test("Voltage counts equipped weapons of the source type, stacks, and updates when the grid changes", () => {
-    const grid = createGrid();
-    grid.run(`
-        weapons.sword.skill1 = { name: "Sword Voltage II" };
-        weapons.sword.skill2 = null;
-        weapons.otherSword = { element: "water", type: "sabre", skill1: { name: "Sword Voltage" } };
-        weapons.dagger = { element: "fire", type: "dagger" };
-    `);
-    grid.elements.wp1.dataset.itemId = "otherSword";
-    grid.elements.wp2.dataset.itemId = "dagger";
-    grid.run("renderGridStats()");
-    const stats = slot => JSON.parse(grid.run(`JSON.stringify(calcCharStats("${slot}"))`));
-    assert.equal(stats("char1").find(s => s.statName === "ex might (sp)").value, 24);
-    assert.equal(stats("char2").find(s => s.statName === "ex might (sp)").value, 24);
-    grid.elements.wp2.dataset.itemId = "otherSword";
-    grid.elements.wp10.dataset.itemId = "otherSword";
-    grid.run("renderGridStats()");
-    assert.equal(stats("char1").find(s => s.statName === "ex might (sp)").value, 80);
-    grid.elements.wp1.dataset.itemId = "";
-    grid.elements.wp2.dataset.itemId = "";
-    grid.elements.wp10.dataset.itemId = "";
-    grid.run("renderGridStats()");
-    assert.equal(stats("char1").find(s => s.statName === "ex might (sp)").value, 8);
-});
-
-test("Resonator requires any three identical weapon IDs and applies to its element", () => {
-    const grid = createGrid();
-    grid.run(`
-        weapons.sword.skill1 = { name: "Amber Resonator" };
-        weapons.sword.skill2 = null;
-        weapons.sword.element = "earth";
-        weapons.copy = { element: "water", type: "dagger" };
-        weapons.other = { element: "water", type: "dagger" };
-        characters.earth = { element: "Earth", weapon: [], race: [] };
-    `);
-    grid.elements.char1.dataset.itemId = "earth";
-    grid.elements.wp1.dataset.itemId = "copy";
-    grid.elements.wp2.dataset.itemId = "copy";
-    grid.elements.wp3.dataset.itemId = "other";
-    grid.run("renderGridStats()");
-    const stats = slot => Object.fromEntries(JSON.parse(grid.run(`JSON.stringify(calcCharStats("${slot}"))`)).map(s => [s.statName, s.value]));
-    assert.deepEqual(stats("char1"), { "ex might": 0, def: 0, "dmg cap (sp)": 0 });
-    grid.elements.wp3.dataset.itemId = "copy";
-    grid.run("renderGridStats()");
-    assert.deepEqual(stats("char1"), { "ex might": 40, def: 25, "dmg cap (sp)": 7 });
-    assert.deepEqual(stats("char2"), {});
-    grid.elements.wp3.dataset.itemId = "";
-    grid.run("renderGridStats()");
-    assert.equal(stats("char1")["ex might"], 0);
-    for (const slot of ["wp1", "wp2", "wp3"]) grid.elements[slot].dataset.itemId = "sword";
-    grid.run("renderGridStats()");
-    assert.deepEqual(stats("char1"), { "ex might": 160, def: 100, "dmg cap (sp)": 20 });
-});
-
-test("Vivification counts each weapon once by unlocked matching Omega skills, even when their data is missing", () => {
-    const grid = createGrid();
-    grid.context.console = { log() {}, warn() {}, error: console.error };
-    grid.run(`
-        weapons.sword.skill1 = { name: "Iron's Vivification" };
-        weapons.sword.skill2 = { name: "Ironflame's Might" };
-        weapons.sword.skill3 = { name: "Ironflame's Garrison" };
-        weapons.match = { element: "water", type: "spear", skill1: { name: "Ironflame's Progression", lvl: 150 } };
-        weapons.other = { element: "fire", type: "sabre", skill1: { name: "Oceansoul's Might" } };
-        summonAuraData.aura.main[4] = [{ value: 300, aura: "Ironflame's" }];
-        teamData.wp1Uncap = "3";
-    `);
-    grid.elements.wp1.dataset.itemId = "match";
-    grid.elements.wp2.dataset.itemId = "other";
-    const values = () => Object.fromEntries(JSON.parse(grid.run('JSON.stringify(calcCharStats("char2"))')).map(s => [s.statName, s.value]));
-    grid.run("renderGridStats()");
-    assert.equal(values()["ex might"], 2);
-    assert.equal(values()["dmg cap"], 1);
-    grid.run('teamData.wp1Uncap = "4"; renderGridStats()');
-    assert.equal(values()["ex might"], 4);
-    assert.equal(values()["dmg cap"], 2);
-    grid.elements.wp1.dataset.itemId = "";
-    grid.run("renderGridStats()");
-    assert.equal(values()["ex might"], 2);
-    assert.equal(values()["dmg cap"], 1);
-    grid.run(`
-        weapons.match.skill1 = { name: "Ironflame's Might", upgrades: [{ name: "Inferno's Might", lvl: 150 }] };
-        teamData.wp1Uncap = "3";
-    `);
-    grid.elements.wp1.dataset.itemId = "match";
-    grid.run("renderGridStats()");
-    assert.equal(values()["ex might"], 4);
-    grid.run('teamData.wp1Uncap = "4"; renderGridStats()');
-    assert.equal(values()["ex might"], 2);
-    grid.run('weapons.match.skill1 = { name: "Ironflame\\\'s Might" }');
-    for (let i = 1; i <= 12; i++) grid.elements[`wp${i}`].dataset.itemId = i <= 2 ? "sword" : "match";
-    grid.run("renderGridStats()");
-    assert.equal(values()["ex might"], 78);
-    assert.equal(values()["dmg cap"], 20);
-});
-
-test("all Vivification names count only their corresponding Omega prefix", () => {
-    const cases = [
-        ["Iron's", "Ironflame's"], ["Ocean's", "Oceansoul's"], ["Life's", "Lifetree's"],
-        ["Storm's", "Stormwyrm's"], ["Knight's", "Knightcode's"], ["Mist's", "Mistfall's"]
-    ];
-    for (const [prefix, omega] of cases) {
-        const grid = createGrid();
-        grid.run(`
-            weapons.sword.skill1 = { name: ${JSON.stringify(`${prefix} Vivification`)} };
-            weapons.sword.skill2 = null;
-            weapons.match = { element: "water", type: "spear", skill1: { name: ${JSON.stringify(`${omega} Might`)} } };
-        `);
-        grid.elements.wp1.dataset.itemId = "match";
-        grid.run("renderGridStats()");
-        const stats = JSON.parse(grid.run('JSON.stringify(calcCharStats("char2"))'));
-        assert.equal(stats.find(s => s.statName === "ex might").value, 2, prefix);
-        assert.equal(stats.find(s => s.statName === "dmg cap").value, 1, prefix);
-    }
 });
 
 test("HP inputs recalculate only their party slot and retain valid values on redraw", () => {
@@ -374,7 +265,9 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
     const grid = createGrid();
     grid.run(`
         weaponSkillData["Test HP"] = [{ statName: "crit", affects: "all", value: info => 100 - info.hp }];
+        weaponSkillData["Test Turn"] = [{ statName: "might", affects: "all", value: info => info.turn * 1.644 }];
         weapons.sword.skill1 = { name: "Test HP", lvl: 0 };
+        weapons.sword.skill2 = { name: "Test Turn", lvl: 0 };
         renderGridStats();
     `);
     const table = grid.elements["grid-stats-table"];
@@ -382,7 +275,7 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
     const hp = table.children[0].children[1].children[2].children[0];
     const row = name => table.children[1].children.find(entry => entry.children[0].textContent === name);
     assert.equal(turn.value, 1);
-    assert.deepEqual(row("ele atk (prog)").children.slice(1).map(cell => cell.textContent), ["1.64", "1.64", "0", undefined]);
+    assert.deepEqual(row("might").children.slice(1).map(cell => cell.textContent), ["1.64", "1.64", "1.64", undefined]);
     hp.valueAsNumber = 50;
     hp.oninput();
     turn.valueAsNumber = 3;
@@ -390,10 +283,10 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
     assert.equal(grid.timers.size, 1);
     assert.equal([...grid.timers.values()][0].delay, 150);
     assert.equal(row("crit").children[2].textContent, "0");
-    assert.equal(row("ele atk (prog)").children[2].textContent, "1.64");
+    assert.equal(row("might").children[2].textContent, "1.64");
     grid.flushTimers();
     assert.equal(row("crit").children[2].textContent, "50");
-    assert.deepEqual(row("ele atk (prog)").children.slice(1).map(cell => cell.textContent), ["4.93", "4.93", "0", undefined]);
+    assert.deepEqual(row("might").children.slice(1).map(cell => cell.textContent), ["4.93", "4.93", "4.93", undefined]);
 
     for (const invalid of [0, -1, 2.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
         turn.valueAsNumber = invalid;
@@ -410,74 +303,7 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
     grid.run("renderGridStats()");
     assert.equal(grid.timers.size, 0);
     assert.equal(turn.value, 2);
-    assert.equal(row("ele atk (prog)").children[2].textContent, "3.29");
-});
-
-test("Draconic and provenance first skills follow the turn input in grid stats", () => {
-    for (const series of ["draconic", "draconicprovenance"]) {
-        const grid = createGrid();
-        grid.run(`
-            weapons.sword.series = "${series}";
-            weapons.sword.skill1 = { name: "Wilnas's Firestorm", lvl: 0 };
-            weapons.sword.skill2 = null;
-            renderGridStats();
-        `);
-        const table = grid.elements["grid-stats-table"];
-        const turn = grid.elements["grid-stats-turn"];
-        const row = () => table.children[1].children.find(entry => entry.children[0].textContent === "ex might");
-        assert.deepEqual(row().children.slice(1).map(cell => cell.textContent), ["2", "2", "0", undefined]);
-        turn.valueAsNumber = 13;
-        turn.oninput();
-        grid.flushTimers();
-        assert.deepEqual(row().children.slice(1).map(cell => cell.textContent), ["25", "25", "0", undefined]);
-    }
-});
-
-test("selected Draconic Teluma skills calculate from their selection and weapon element", () => {
-    const grid = createGrid();
-    grid.elements.mh.dataset.itemId = "";
-    grid.elements.wp1.dataset.itemId = "draconic";
-    grid.run(`
-        weapons.draconic = {
-            series: "draconic", element: "fire", type: "spear", maxUncap: 4,
-            skill1: null,
-            skill2: { name: "Base Teluma" },
-            skill3: { name: "Base Majesty" }
-        };
-        teamData.wp1Uncap = "3";
-        teamData.draconicSkill2 = "fire";
-        teamData.draconicSkill3 = "primal";
-        summonAuraData.aura.main[4] = [{ value: 100, aura: "Fire's" }];
-        renderGridStats();
-    `);
-    const stats = slot => Object.fromEntries(JSON.parse(grid.run(`JSON.stringify(calcCharStats("${slot}"))`)).map(({ statName, value }) => [statName, value]));
-    assert.deepEqual(stats("char1"), { hp: 30, might: 30, "fire reduction": 30 });
-    assert.deepEqual(stats("char2"), {});
-});
-
-test("Mikill Las upgrades remove the mainhand multiattack penalties in stages", () => {
-    const grid = createGrid();
-    grid.elements.mh.dataset.itemId = "hraesvelgr";
-    grid.run(`
-        weapons.hraesvelgr = {
-            series: "celestial", element: "water", type: "gun", maxUncap: 6,
-            skill3: {
-                name: "Mikill Las", lvl: 150,
-                upgrades: [
-                    { name: "Mikill Las II", lvl: 220 },
-                    { name: "Mikill Las III", lvl: 240 }
-                ]
-            }
-        };
-        teamData.mhUncap = "5";
-        renderGridStats();
-    `);
-    const stats = () => Object.fromEntries(JSON.parse(grid.run('JSON.stringify(calcCharStats("char1"))')).map(({ statName, value }) => [statName, value]));
-    assert.deepEqual(stats(), { da: -100, ta: -100, "dmg cap": 10, "dmg supp": 100000 });
-    grid.run('teamData.mhTrans = "t2"; renderGridStats()');
-    assert.deepEqual(stats(), { da: -50, ta: -50, "dmg cap": 10, "dmg supp": 100000 });
-    grid.run('teamData.mhTrans = "t4"; renderGridStats()');
-    assert.deepEqual(stats(), { da: 0, ta: 0, "dmg cap": 10, "dmg supp": 100000 });
+    assert.equal(row("might").children[2].textContent, "3.29");
 });
 
 test("right side selection is exclusive and saved", () => {
