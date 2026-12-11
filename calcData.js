@@ -1,3 +1,5 @@
+const elementAdvantage = { fire: "wind", water: "fire", earth: "water", wind: "earth", light: "dark", dark: "light" };
+
 let calcData = {
     chars: {},
     weaps: [],
@@ -23,7 +25,7 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
     }
     let char = calcData.chars[charSlot];
     let wSkills = calcData.wSkills.filter(s =>
-        (char.tags.includes(s.affects) || s.affects == "all") &&
+        (s.affects === "all" || (Array.isArray(s.affects) ? s.affects.some(tag => char.tags.includes(tag)) : char.tags.includes(s.affects))) &&
         (!s.requires || s.requires.every(tag => char.tags.includes(tag))) &&
         (!s.affectsSlot || s.affectsSlot === partySlot) &&
         (!s.requiresWeaponSlot || (s.sourceSlot ?? (s.addedBy?.endsWith("Awk") ? s.addedBy.slice(0, -3) : s.addedBy)) === s.requiresWeaponSlot)
@@ -315,33 +317,25 @@ function addAwakeningStats(button, weapon, awk) {
     //TODO: handle character awakening
     if (!weapon) return;
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != `${button.id}Awk`);
-    let stats;
-    awk = awk.replaceAll(".", "");
-    switch (awk) {
-        case "attack":
-            switch (weapon.awakening) {
-                case "revansmkII": stats = [{ value: 35, statName: "might", affects: "<element>" }, { value: 15, statName: "ele atk", affects: "<element>" }, { value: 10, statName: "ex might", affects: "<element>" }]; break;
-                case "celestial": stats = [{ value: 10, statName: "might", affects: "<weapon>" }, { value: 10, statName: "ex might", affects: "<weapon>" }, { value: 5, statName: "ta", affects: "<weapon>" }, { value: 5, statName: "na dmg cap", affects: "<weapon>" }]; break;
-                default: break;
-            }
-            break;
-        case "defense": break;
-        case "special": break;
-        case "skill dmg":
-        case "skill": break;
-        case "ca": break;
-        case "healing": break;
-        case "multiattack": break;
+    awk = awk.toLowerCase().replaceAll(".", "");
+    if (awk === "skill dmg") awk = "skill";
+    if (awk === "empty") return;
+    const stats = weaponAwakeningData[weapon.awakening]?.[awk];
+    if (!stats) {
+        console.warn(`No awakening data for ${weapon.pageName ?? weapon.awakening}: ${awk}.`);
+        return;
     }
-    if (!stats) return;
-    stats.forEach(s => {
-        s.addedBy = `${button.id}Awk`;
-        s.sourceSlot = button.id;
-        s.frame = "grid";
-        switch (s.affects) {
-            case "<element>": s.affects = `element:${weapon.element}`; break;
-            case "<weapon>": s.affects = `weapon:${weapon.type}`; break;
-        }
-    });
-    calcData.wSkills.push(...stats);
+    const resistedElement = elementAdvantage[weapon.element?.toLowerCase()];
+    if (stats.some(s => s.statName === "<advantage> reduction") && !resistedElement) {
+        throw new Error(`Unknown weapon element: ${weapon.element}`);
+    }
+    calcData.wSkills.push(...stats.map(s => ({
+        ...s,
+        statName: s.statName === "<advantage> reduction" ? `${resistedElement} reduction` : s.statName,
+        affects: s.affects === "<element>" ? `element:${weapon.element.toLowerCase()}`
+            : s.affects === "<weapon>" ? `weapon:${weapon.type.toLowerCase()}` : s.affects,
+        addedBy: `${button.id}Awk`,
+        sourceSlot: button.id,
+        frame: "grid"
+    })));
 }

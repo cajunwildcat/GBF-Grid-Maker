@@ -78,6 +78,7 @@ function createGrid() {
             fire: { element: "Fire", weapon: ["Axe"], race: ["Human"] },
             water: { element: "Water", weapon: ["Spear"], race: ["Draph"] }
         };
+        classes = { class: { name: "Fighter", weapons: ["Sabre", "Axe"] } };
         weapons = {
             sword: {
                 element: "fire", type: "sabre", maxUncap: 4,
@@ -157,6 +158,62 @@ test("grid stats highlight capped values without rounding up to the cap", () => 
     assert.equal(crit.children[4].classList.contains("capped-stat"), false);
     const might = rows.find(row => row.children[0].textContent === "might");
     assert.equal(might.children[2].classList.contains("capped-stat"), false);
+});
+
+test("grid stats render and remove weapon-specific awakening effects", () => {
+    const grid = createGrid();
+    grid.run(`
+        weapons.sword.skill1 = null;
+        weapons.sword.skill2 = null;
+        weapons.world = { pageName: "Worldvexing Angelos", awakening: "angelos", element: "earth", type: "harp" };
+        teamData.wp1Awk = "attack";
+    `);
+    grid.elements.wp1.dataset.itemId = "world";
+    grid.run("renderGridStats()");
+    const row = name => grid.elements["grid-stats-table"].children[1].children.find(r => r.children[0].textContent === name);
+    assert.deepEqual(row("ex might").children.slice(1).map(cell => cell.textContent), ["10", "10", "0", undefined]);
+    assert.deepEqual(row("na dmg cap").children.slice(1).map(cell => cell.textContent), ["10", "10", "0", undefined]);
+    grid.run('delete teamData.wp1Awk; renderGridStats()');
+    assert.equal(row("ex might"), undefined);
+});
+
+test("MC awakening targeting uses both class proficiencies, not the mainhand type", () => {
+    const grid = createGrid();
+    grid.run(`
+        weapons.sword.skill1 = null;
+        weapons.sword.skill2 = null;
+        weapons.celestial = { awakening: "celestial", element: "water", type: "axe" };
+        weapons.world = { pageName: "Worldstorming Aetos", awakening: "aetos", element: "earth", type: "harp" };
+        teamData.wp1Awk = "attack";
+        teamData.wp2Awk = "skill";
+    `);
+    grid.elements.wp1.dataset.itemId = "celestial";
+    grid.elements.wp2.dataset.itemId = "world";
+    grid.run("renderGridStats()");
+    const row = name => grid.elements["grid-stats-table"].children[1].children.find(r => r.children[0].textContent === name);
+    assert.equal(row("ex might").children[1].textContent, "10");
+    assert.equal(row("skill dmg cap").children[1].textContent, "0");
+    grid.run('classes.class.weapons = ["Spear", "Dagger"]; renderGridStats()');
+    assert.equal(row("ex might").children[1].textContent, "0");
+    assert.equal(row("might").children[1].textContent, "10");
+    assert.equal(row("skill dmg cap").children[1].textContent, "20");
+    assert.equal(row("ta").children[1].textContent, "0");
+});
+
+test("missing class proficiency data does not warn or assume the mainhand type", () => {
+    const grid = createGrid();
+    const warnings = [];
+    grid.context.console = { warn: message => warnings.push(message) };
+    grid.run(`
+        delete classes.class.weapons;
+        weapons.sword.skill1 = null;
+        weapons.sword.skill2 = null;
+        weapons.sword.awakening = "celestial";
+        teamData.mhAwk = "attack";
+        renderGridStats();
+    `);
+    assert.deepEqual(warnings, []);
+    assert.equal(grid.run('calcCharStats("mc").length'), 0);
 });
 
 test("HP inputs recalculate only their party slot and retain valid values on redraw", () => {

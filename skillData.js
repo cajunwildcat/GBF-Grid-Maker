@@ -56,6 +56,61 @@ function mikillLas(multiattackPenalty) {
     ];
 }
 
+function awakeningStats(affects, entries, extra = {}) {
+    return entries.map(([statName, value]) => ({ statName, value, affects, ...extra }));
+}
+
+const weaponAwakeningData = {
+    celestial: {
+        attack: awakeningStats("<weapon>", [["might", 10], ["ex might", 10], ["ta", 5], ["na dmg cap", 5]]),
+        ca: awakeningStats("<weapon>", [["might", 10], ["ex might", 10], ["ca dmg cap", 10], ["ca dmg cap (sp)", 5]]),
+        skill: awakeningStats("<weapon>", [["might", 10], ["ex might", 10], ["skill dmg cap", 10], ["skill dmg supp", 20000]])
+    },
+    ennead: {
+        attack: awakeningStats("all", [["might", 25]]), // Flat ATK +500
+        defense: awakeningStats("all", [["def", 10], ["hp", 25]]), // Flat HP +100
+        special: awakeningStats("all", [["ca dmg cap", 5], ["dmg cap", 3]]) // Flat HP +50, ATK +200
+    },
+    exo: {
+        // Weapon-specific attack bonus is unimplemented: CA supp +300000, DMG supp +30000,
+        // NA cap +10%, or skill cap +15%; the saved wiki does not identify which weapons use each.
+        attack: awakeningStats("all", [["ex might", 20], ["dmg cap", 10]], { requiresWeaponSlot: "mh" }),
+        special: awakeningStats("all", [["might", 20], ["hp", 20]])
+    },
+    grand: {
+        attack: awakeningStats("all", [["might", 40], ["dmg cap", 5]]),
+        defense: awakeningStats("all", [["hp", 40], ["def", 20]]),
+        ca: awakeningStats("all", [["ca dmg", 20], ["ca dmg cap", 10], ["ca dmg supp", 100000]]),
+        skill: awakeningStats("all", [["skill dmg cap", 25], ["skill dmg", 20]]),
+        healing: awakeningStats("all", [["heal cap", 30], ["debuff res", 10]]),
+        multiattack: awakeningStats("all", [["da", 20], ["ta", 10]])
+    },
+    pg: {
+        attack: awakeningStats("all", [["ex might", 15]]), // Flat ATK +500
+        defense: awakeningStats("all", [["def", 20]]), // Flat HP +1000
+        special: awakeningStats("all", [["skill dmg cap", 5], ["dmg cap", 3]]) // Flat HP +50, ATK +200
+    },
+    "10star": {
+        attack: awakeningStats("<element>", [["might", 35]]), // Flat ATK +500
+        defense: awakeningStats("<element>", [["def", 15], ["hp", 55]]),
+        special: awakeningStats("<element>", [["ca dmg cap", 7], ["dmg cap", 5]]) // Flat HP +50, ATK +200
+    },
+    revansmkII: {
+        attack: awakeningStats("<element>", [["might", 35], ["ex might", 10], ["ele atk", 15]]), // Flat ATK +500
+        defense: awakeningStats("<element>", [["def", 15], ["hp", 55], ["debuff res", 5], ["heal cap", 5], ["<advantage> reduction", 5]]),
+        special: awakeningStats("<element>", [["ca dmg cap", 10], ["skill dmg cap", 5], ["na dmg cap", 4], ["dmg cap", 5]]) // Flat HP +50, ATK +200
+    },
+    rowv: {
+        attack: awakeningStats("all", [["might", 35]]),
+        defense: awakeningStats("all", [["hp", 30], ["def", 10]])
+    },
+    leon: { attack: awakeningStats(["weapon:gun", "weapon:katana"], [["na dmg cap", 10], ["ex might", 10], ["hp", 10]]) },
+    aetos: { skill: awakeningStats(["weapon:dagger", "weapon:spear"], [["skill dmg cap", 20], ["might", 10], ["hp", 10]]) },
+    tauros: { skill: awakeningStats(["weapon:melee", "weapon:harp"], [["skill dmg cap", 20], ["might", 10], ["hp", 10]]) },
+    angelos: { attack: awakeningStats(["weapon:axe", "weapon:staff"], [["na dmg cap", 10], ["ex might", 10], ["hp", 10]]) },
+    moros: { ca: awakeningStats(["weapon:sabre", "weapon:bow"], [["ca dmg cap", 20], ["ex might", 10], ["hp", 10]]) }
+};
+
 const auraPrefixesByElement = {
     fire: ["Ironflame's", "Taboo Doomfire's", "Fire's", "Hellfire's", "Inferno's"],
     water: ["Oceansoul's", "Taboo Allowater's", "Water's", "Tsunami's", "Hoarfrost's"],
@@ -144,6 +199,7 @@ const gridSkillCaps = {
     "fc dmg amp": { cap: 200, sortOrder: 312 },
     "crit amp": { cap: 20, sortOrder: 313 },
     "skill dmg cap": { cap: 100, sortOrder: 314 },
+    "skill dmg": { cap: Number.POSITIVE_INFINITY, sortOrder: 314 },
     "skill dmg supp": { cap: 200000, sortOrder: 315 },
     "dmg supp": { cap: 100000, sortOrder: 316 },
     "na dmg supp": { cap: 100000, sortOrder: 317 },

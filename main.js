@@ -699,7 +699,14 @@ function renderGridStats() {
         if (!button.dataset.itemId) return null;
         if (slot === "mc") {
             const mainhand = weapons?.[document.querySelector("#mh").dataset.itemId];
-            calcData.chars[slot] = { tags: mainhand ? [`element:${mainhand.element.toLowerCase()}`] : [] };
+            const job = classes?.[button.dataset.itemId];
+            const proficiencies = job?.weapons;
+            calcData.chars[slot] = {
+                tags: [
+                    ...(mainhand ? [`element:${mainhand.element}`] : []),
+                    ...(Array.isArray(proficiencies) ? proficiencies.filter(type => typeof type === "string").map(type => `weapon:${type}`) : [])
+                ].map(tag => tag.toLowerCase())
+            };
         } else {
             const char = characters[button.dataset.itemId];
             calcData.chars[slot] = { tags: [`element:${char.element}`, ...char.weapon.map(w => `weapon:${w}`), ...char.race.map(r => `race:${r}`)].map(tag => tag.toLowerCase()) };
@@ -1907,6 +1914,7 @@ function addAwakeningButton(button, id, iAwk) {
             case "grand": awks.push(weapons[id].awakeningType1.replaceAll(".", ""), weapons[id].awakeningType2.replaceAll(".", "")); break;
             //no special
             case "rowv": awks.push("attack", "defense"); break;
+            case "exo": awks.push("attack", "special"); break;
             //atk skill ca
             case "celestial": awks.push("attack", "skill", "ca"); break;
             //atk def special
