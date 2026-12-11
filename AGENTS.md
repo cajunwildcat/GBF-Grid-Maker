@@ -1,6 +1,7 @@
 # Repository guidance
 
 - Follow the design and branch conventions in README.md.
+- Start project work on the `beta` branch; do not make direct commits to `main`.
 - Run `node --test` from the repository root when changing application behavior.
 - Keep the tests directory out of the gh-pages deployment.
 
