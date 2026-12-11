@@ -420,6 +420,28 @@ test("Draconic and provenance first skills follow the turn input in grid stats",
     }
 });
 
+test("selected Draconic Teluma skills calculate from their selection and weapon element", () => {
+    const grid = createGrid();
+    grid.elements.mh.dataset.itemId = "";
+    grid.elements.wp1.dataset.itemId = "draconic";
+    grid.run(`
+        weapons.draconic = {
+            series: "draconic", element: "fire", type: "spear", maxUncap: 4,
+            skill1: null,
+            skill2: { name: "Base Teluma" },
+            skill3: { name: "Base Majesty" }
+        };
+        teamData.wp1Uncap = "3";
+        teamData.draconicSkill2 = "fire";
+        teamData.draconicSkill3 = "primal";
+        summonAuraData.aura.main[4] = [{ value: 100, aura: "Fire's" }];
+        renderGridStats();
+    `);
+    const stats = slot => Object.fromEntries(JSON.parse(grid.run(`JSON.stringify(calcCharStats("${slot}"))`)).map(({ statName, value }) => [statName, value]));
+    assert.deepEqual(stats("char1"), { hp: 30, might: 30, "fire reduction": 30 });
+    assert.deepEqual(stats("char2"), {});
+});
+
 test("right side selection is exclusive and saved", () => {
     const grid = createGrid();
     assert.equal(grid.run("rightSideContent"), "none");

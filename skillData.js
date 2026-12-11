@@ -34,6 +34,20 @@ function weaponTypeValue(rate, cap = Number.POSITIVE_INFINITY) {
 function convergenceValue(value) {
     return ({ weapons, weaponSlot }) => weaponTypeCount(weapons, weaponSlot) >= 4 ? value : 0;
 }
+// exMight and hp are [SL10, SL15, SL20]; extra stats are keyed by stat name; extraFn adds a per-level stat
+function ultimaFirstSkill(exMight, hp, extra = {}, extraFn) {
+    const result = {};
+    [10, 15, 20].forEach((sl, i) => {
+        result[sl] = [
+            { value: exMight[i], statName: "ex might", affects: "<weapon type>" },
+            { value: hp[i], statName: "hp", affects: "<weapon type>" },
+            ...Object.entries(extra).map(([statName, values]) => ({ value: values[i], statName, affects: "<weapon type>" })),
+            ...(extraFn ? [{ ...extraFn(sl), affects: "<weapon type>" }] : [])
+        ];
+    });
+    return result;
+}
+
 const auraPrefixesByElement = {
     fire: ["Ironflame's", "Taboo Doomfire's", "Fire's", "Hellfire's", "Inferno's"],
     water: ["Oceansoul's", "Taboo Allowater's", "Water's", "Tsunami's", "Hoarfrost's"],
@@ -83,10 +97,13 @@ const gridSkillCaps = {
     "light odious": { cap: 100, sortOrder: 37 },
     "dark odious": { cap: 100, sortOrder: 38 },
     "bonus dmg": { cap: 50, sortOrder: 39 },
+    "bonus des dmg": { cap: 50, sortOrder: 39 },
     "bonus dmg (ca)": { cap: 20, sortOrder: 40 },
+    "bonus des dmg (ca)": { cap: 20, sortOrder: 40 },
     "rigor": { cap: 20, sortOrder: 41},
     //green
     "hp": { cap: 400, sortOrder: 101 },
+    "hp (flat)": { cap: Number.POSITIVE_INFINITY, sortOrder: 101.5 },
     "hp cut": { cap: 70, sortOrder: 102 },
     "hp dmg": { cap: 40, sortOrder: 103 },
     "heal cap": { cap: 100, sortOrder: 104 },
@@ -100,6 +117,7 @@ const gridSkillCaps = {
     "wind reduction": { cap: 30, sortOrder: 207 },
     "light reduction": { cap: 30, sortOrder: 208 },
     "dark reduction": { cap: 30, sortOrder: 209 },
+    "null amp": { cap: Number.POSITIVE_INFINITY, sortOrder: 310 },
     //yellow
     "dmg cap": { cap: 20, sortOrder: 301 },
     "dmg cap (sp)": { cap: 20, sortOrder: 302 },
@@ -110,6 +128,7 @@ const gridSkillCaps = {
     "ca dmg supp": { cap: 1000000, sortOrder: 307 },
     "cb dmg": { cap: 120, sortOrder: 308 },
     "cb dmg cap": { cap: 100, sortOrder: 309 },
+    "elem dmg amp": { cap: Number.POSITIVE_INFINITY, sortOrder: 310},
     "dmg amp": { cap: 20, sortOrder: 310 },
     "omega dmg amp": { cap: 20, sortOrder: 310 },
     "odious dmg amp": { cap: 20, sortOrder: 310 },
@@ -132,6 +151,7 @@ const gridSkillCaps = {
     "na dmg amp (arc)": { cap: 15, sortOrder: 327 },
     "skill dmg amp (arc)": { cap: 10, sortOrder: 328 },
     "skill dmg cap (sp)": { cap: 60, sortOrder: 329 },
+    "charge bar gain": { cap: 100, sortOrder: 330 },
 }
 const weaponSkillData = {
     "aegis": {
@@ -951,6 +971,24 @@ const weaponSkillData = {
         },
     },
 
+    // Unboostable; first skills apply to the Ultima weapon's own weapon type, keyed by selection tag
+    "ultima": {
+        "1:atk": ultimaFirstSkill([25, 30, 35], [10, 15, 20]),
+        "1:ma": ultimaFirstSkill([15, 20, 25], [10, 15, 20], { da: [20, 22.5, 25], ta: [20, 22.5, 25] }),
+        "1:hp": ultimaFirstSkill([15, 20, 25], [20, 25, 30]),
+        "1:stamina": ultimaFirstSkill([15, 20, 25], [15, 20, 25], {}, (sl) => ({ value: (i) => StaminaFormula(i.hp, "big ii", sl, 53.7), statName: "stamina" })),
+        "1:enmity": ultimaFirstSkill([15, 20, 25], [10, 15, 20], {}, (sl) => ({ value: (i) => EnmityFormula(i.hp, { 10: 10, 15: 12.5, 20: 13.5 }[sl]), statName: "enmity" })),
+        "1:crit": ultimaFirstSkill([15, 20, 25], [10, 15, 20], { crit: [15, 17.5, 20] }),
+        "2:auto": [{ value: 10, statName: "na dmg cap", affects: "all" }],
+        "2:skill": [{ value: 50, statName: "skill dmg cap", affects: "all" }],
+        "2:ca": [{ value: 50, statName: "ca dmg cap", affects: "all" }],
+        "2:cb": [{ value: 50, statName: "cb dmg cap", affects: "all" }],
+        "3:cap": [{ value: 10, statName: "dmg cap", affects: "all" }],
+        "3:healing": [{ value: 50, statName: "heal cap", affects: "all" }],
+        "3:seraphic": [{ value: 25, statName: "elem dmg amp", affects: "all" }],
+        "3:cbgain": [{ value: 10, statName: "charge bar gain", affects: "all" }],
+    },
+
     "verity": {
         "small": {
             10: [{ value: 2.0, statName: "crit", affects: "<element>" }],
@@ -1143,6 +1181,13 @@ const weaponSkillData = {
     "Rebirth's Godshield III": [
         { value: 35, statName: "hp", affects: "<element>"}, { value: 10, statName: "bonus des dmg ca", affects: "<element>"}
     ],
+}
+
+// Celestial weapon-type skills have a "II" upgrade adding 10 ele atk for the matching weapon type
+for (const name of ["Star-Sea Sovereign's Decree", "Dualblade Flash's Bond", "Dawnfinder's Calm", "Pillar-Smasher's Conviction", "Ultimate Wisdom's Shine", "Cloud of Howling Twilight", "Realm-Breaker's Animus", "Heaven-Eye's Light", "Mystic Musician's Melody", "Cyclic Rebirth's Reverie"]) {
+    const base = weaponSkillData[name];
+    const weaponType = base.find(stat => stat.affects !== "all").affects;
+    weaponSkillData[`${name} II`] = [...base, { value: 10, statName: "ele atk", affects: weaponType }];
 }
 
 const summonAuraData = {

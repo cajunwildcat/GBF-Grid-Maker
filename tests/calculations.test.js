@@ -494,7 +494,7 @@ test("Clarity, Heed, Reticle, and Rigor use their skill-specific stats", () => {
     const reticle = createCalculator();
     reticle.addSkill("Scarlet Reticle");
     assert.deepEqual(reticle.skills.map(({ statName, value }) => ({ statName, value })), [
-        { statName: "crit (sp)", value: 20 }
+        { statName: "crit", value: 20 }
     ]);
 
     const rigor = createCalculator();
@@ -551,6 +551,85 @@ test("Sweep only affects matching-element characters with staff proficiency", ()
     ]);
     assert.deepEqual(calculateFor(["element:fire", "weapon:sword"]), []);
     assert.deepEqual(calculateFor(["element:water", "weapon:staff"]), []);
+});
+
+test("Ultima selected skills apply unboosted, with first skills limited to the weapon type", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`
+        calcData.weaps = [{ slot: "wp1", id: "1", type: "sabre", skills: [] }];
+        teamData.wp1Uncap = "5";
+    `, calculator.context);
+    calculator.addSkill("Ultima 1:ma");
+    calculator.addSkill("Ultima 2:ca");
+    calculator.addSkill("Ultima 3:seraphic");
+    assert.equal(calculator.warnings, 0);
+
+    const calculateFor = tags => JSON.parse(vm.runInContext(`
+        calcData.chars["1"] = { tags: ${JSON.stringify(tags)} };
+        JSON.stringify(calcCharStats("1"));
+    `, calculator.context)).map(({ statName, value }) => [statName, value]).sort((a, b) => a[0].localeCompare(b[0]));
+
+    assert.deepEqual(calculateFor(["element:fire", "weapon:sabre"]), [
+        ["ca dmg cap", 50], ["da", 25], ["elem dmg amp", 25], ["ex might", 25], ["hp", 20], ["ta", 25]
+    ]);
+    assert.deepEqual(calculateFor(["element:fire", "weapon:bow"]), [["ca dmg cap", 50], ["elem dmg amp", 25]]);
+});
+
+test("Celestial II skills add 10 ele atk for the matching weapon type", () => {
+    const calculator = createCalculator();
+    calculator.addSkill("Heaven-Eye's Light");
+    calculator.addSkill("Heaven-Eye's Light II");
+    const base = calculator.skills.slice(0, 12);
+    const upgraded = calculator.skills.slice(12);
+    assert.deepEqual(upgraded.slice(0, 12), base);
+    assert.deepEqual(upgraded.slice(12).map(s => [s.statName, s.affects, s.value]), [["ele atk", "weapon:bow", 10]]);
+    assert.equal(calculator.warnings, 0);
+});
+
+test("Draconic Teluma selections calculate their requested effects", () => {
+    for (const [uncap, value] of [["3", 10], ["4", 15], ["t1", 20]]) {
+        const calculator = createCalculator();
+        vm.runInContext(`teamData.wp1Uncap = ${JSON.stringify(uncap)}`, calculator.context);
+        calculator.addSkill("Draconic 2:def:fire");
+        assert.deepEqual(calculator.skills.map(({ statName, affects, value }) => [statName, affects, value]), [
+            ["def", "all", value]
+        ]);
+    }
+
+    const salvation = createCalculator();
+    salvation.addSkill("Draconic 2:hp:fire");
+    assert.deepEqual(salvation.skills.map(({ statName, affects, value }) => [statName, affects, value]), [
+        ["hp (flat)", "element:fire", 10000]
+    ]);
+
+    const oblivion = createCalculator();
+    oblivion.addSkill("Draconic 2:amp:fire");
+    assert.deepEqual(oblivion.skills.map(({ statName, affects, value }) => [statName, affects, value]), [
+        ["null amp", "element:fire", 10]
+    ]);
+
+    const teluma = createCalculator();
+    teluma.addSkill("Draconic 2:water:fire");
+    assert.deepEqual(teluma.skills.map(({ statName, affects, value }) => [statName, affects, value]), [
+        ["water reduction", "element:fire", 30]
+    ]);
+});
+
+test("Draconic Majesty uses the weapon element and the matching aura family", () => {
+    for (const [selection, aura] of [["primal", "Fire's"], ["magna", "Ironflame's"]]) {
+        const calculator = createCalculator();
+        calculator.addSkill(`Draconic 3:${selection}:fire`);
+        assert.deepEqual(calculator.skills.map(({ statName, affects, value, boostedBy }) => [statName, affects, value, boostedBy]), [
+            ["hp", "element:fire", 18, aura],
+            ["might", "element:fire", 18, aura]
+        ]);
+        const boosted = JSON.parse(vm.runInContext(`
+            calcData.chars["1"] = { tags: ["element:fire"] };
+            calcData.sSkills = [{ value: 100, aura: ${JSON.stringify(aura)} }];
+            JSON.stringify(calcCharStats("1").map(({ statName, value }) => [statName, value]));
+        `, calculator.context));
+        assert.deepEqual(boosted, [["might", 36], ["hp", 36]]);
+    }
 });
 
 test("Fortitude supplemental damage scales with missing HP for every element", () => {

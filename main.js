@@ -655,6 +655,20 @@ async function importClipboardURL() {
     }
 }
 
+function getCalcSkills(weapon, level) {
+    return ["skill1", "skill2", "skill3", "skill4"].map((key, i) => {
+        const skill = resolveSkillAtLevel(weapon[key], level);
+        if (!skill?.name) return null;
+        if (["draconic", "draconicprovenance"].includes(weapon.series) && (i === 1 || i === 2)) {
+            const selection = teamData[`draconicSkill${i + 1}`];
+            return selection ? { ...skill, name: `Draconic ${i + 1}:${selection}:${weapon.element}` } : null;
+        }
+        if (weapon.series !== "ultima" || i > 2) return skill;
+        const selection = teamData[`ultimaSkill${i + 1}`];
+        return selection ? { ...skill, name: `Ultima ${i + 1}:${selection}` } : null;
+    }).filter(Boolean);
+}
+
 function renderGridStats() {
     clearTimeout(gridStatsInputTimer);
     gridStatsInputTimer = null;
@@ -667,7 +681,7 @@ function renderGridStats() {
         const weapon = weapons?.[button.dataset.itemId];
         if (!weapon) continue;
         const level = uncapLevels[teamData[`${slot}Trans`] ?? teamData[`${slot}Uncap`]] ?? 250;
-        const skills = ["skill1", "skill2", "skill3", "skill4"].map(key => resolveSkillAtLevel(weapon[key], level)).filter(skill => skill?.name);
+        const skills = getCalcSkills(weapon, level);
         calcData.weaps.push({ slot, id: button.dataset.itemId, type: weapon.type, skills });
         for (const skill of skills) {
             addWeaponSkillCalcData(skill, slot);
@@ -1484,7 +1498,7 @@ function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
             skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill1.icon}.webp`;
         }
         skills.appendChild(skill);
-        addWeaponSkillCalcData(weapon.skill1, button.id);
+        if (weapon.series !== "ultima") addWeaponSkillCalcData(weapon.skill1, button.id);
     }
     if (weapon.skill2.name) {
         let skill;
@@ -1512,7 +1526,7 @@ function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
             skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill2.icon}.webp`;
         }
         skills.appendChild(skill);
-        addWeaponSkillCalcData(weapon.skill2, button.id);
+        if (!["ultima", "draconic", "draconicprovenance"].includes(weapon.series)) addWeaponSkillCalcData(weapon.skill2, button.id);
     }
     if (weapon.skill3.name) {
         let skill;
@@ -1541,7 +1555,7 @@ function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
             skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill3.icon}.webp`;
         }
         skills.appendChild(skill);
-        addWeaponSkillCalcData(weapon.skill3, button.id);
+        if (!["ultima", "draconic", "draconicprovenance"].includes(weapon.series)) addWeaponSkillCalcData(weapon.skill3, button.id);
     }
     if (weapon.skill4.name) {
         let skill = document.createElement("img");
