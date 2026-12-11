@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
     <title>Granblue Grid Maker</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tippy.js@6.3.7/dist/tippy.css">
     <link rel="stylesheet" href="styles.css">
     <!--Externally stored data objects-->
     <script src="skillData.js"></script>
@@ -18,6 +19,8 @@
     <script src="util.js"></script>
     <script src="sortable.js"></script>
     <!--Libraries-->
+    <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/umd/popper.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tippy.js@6.3.7/dist/tippy-bundle.umd.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     <script src="https://unpkg.com/@zumer/snapdom@2.15.0-dev.1/dist/snapdom.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -163,6 +166,16 @@
         </div>
         <textarea id="import-export-text" class="wiki-control"></textarea>
     </div>
+    <section id="grid-stats" class="hide" aria-label="Grid stats">
+        <p data-enlabel="Supported grid modifiers only. Some skills and MC weapon/race restrictions are not implemented." data-jplabel="対応済みの武器スキルのみ表示。一部のスキルと主人公の得意武器・種族は未対応です。">Supported grid modifiers only. Some skills and MC weapon/race restrictions are not implemented.</p>
+        <div class="grid-stats-turn">
+            <label for="grid-stats-turn" data-enlabel="Turn" data-jplabel="ターン">Turn</label>
+            <input id="grid-stats-turn" type="number" min="1" max="9007199254740991" step="1" value="1" required>
+        </div>
+        <div class="grid-stats-scroll">
+            <table id="grid-stats-table"></table>
+        </div>
+    </section>
     <div id="filters">
         <button id="show-filters-button" data-enlabel="↑ Show Filters ↑" data-jplabel="↑ 検索フィルターを表示 ↑">↑ Show Filters ↑</button>
         <div id="weapons-filters">

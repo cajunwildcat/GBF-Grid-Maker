@@ -39,10 +39,10 @@ const ultimaSkillOptions = {
         { label: "Courage", jplabel: "勇気", metatags: ["crit", "courage", "ars", "アルス"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_weapon_tech_<weapon type>.webp" },
     ],
     skill2: [
-        { label: "Auto", jplabel: "α", metatags: ["auto", "Gauph Key α", "normal", "alpha", "アッグレシオ"], img: "./assets/Ws_skill_normal_limit.png" },
-        { label: "Skill", jplabel: "β", metatags: ["skill", "Gauph Key β", "beta", "ファクルタス"], img: "./assets/Ws_skill_ability_limit.png" },
-        { label: "Charge Attack", jplabel: "γ", metatags: ["ca", "Gauph Key γ", "gamma", "ougi", "charge attack", "アルカヌム"], img: "./assets/Ws_skill_special_limit.png" },
-        { label: "Chain Burst", jplabel: "Δ", metatags: ["cb", "Gauph Key Δ", "delta", "chain burst", "カテーナ"], img: "./assets/Ws_skill_chain_limit.png" },
+        { label: "Auto", jplabel: "α", metatags: ["auto", "Gauph Key α", "normal", "alpha", "aggressio", "アッグレシオ"], img: "./assets/Ws_skill_normal_limit.png" },
+        { label: "Skill", jplabel: "β", metatags: ["skill", "Gauph Key β", "beta", "facultas", "ファクルタス"], img: "./assets/Ws_skill_ability_limit.png" },
+        { label: "Charge Attack", jplabel: "γ", metatags: ["ca", "Gauph Key γ", "gamma", "ougi", "arcanum", "charge attack", "アルカヌム"], img: "./assets/Ws_skill_special_limit.png" },
+        { label: "Chain Burst", jplabel: "Δ", metatags: ["cb", "Gauph Key Δ", "delta", "chain burst", "catena", "カテーナ"], img: "./assets/Ws_skill_chain_limit.png" },
     ],
     skill3: [
         { label: "Damage Cap", jplabel: "エナ", metatags: ["cap", "ena", "fortis", "フォルティス"], img: "./assets/skill_item_17001.jpg" },

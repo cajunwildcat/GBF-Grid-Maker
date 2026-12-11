@@ -84,10 +84,14 @@ function importDataV1(data) {
         let value = summons[key];
         setGridData(`s-sub${i}`, value, { uncap: summons[`u${key}`] });
     }
-    if (summons["quick"]) document.querySelector(`.summon-grid div[id*="${summons["quick"]}"] .quick-summon-toggle`).click()
+    if (summons["quick"]) setImportedQuickSummon(summons["quick"]);
 
     function setGridData(key, value, options = {}) {
         let button = document.querySelector(`#${key}`);
+        if (enforcePossibleGrid && !button && key.includes("Skill")) {
+            console.warn(`Skipped ${key}: its weapon is not equipped.`);
+            return;
+        }
         let optionSet = button.dataset.options;
         let selectedOption;
         selectedOption = optionSets[optionSet].find(option => option.label.toLowerCase() == value.toLowerCase());
@@ -95,7 +99,8 @@ function importDataV1(data) {
             selectedOption = optionSets[optionSet].find(option => option.metatags.includes(value.toLowerCase()));
         }
         if (!selectedOption) alert(`There was an issue reading the value for ${key}. Please double check it is spelled and capitalized correctly.`)
-        setButtonToItem(button, optionSet, selectedOption, options.uncap ? options.uncap : null, options);
+        const uncap = optionSet == "weapons" ? wikiWeaponUncap(selectedOption, options.uncap) : options.uncap ?? null;
+        setButtonToItem(button, optionSet, selectedOption, uncap, options);
     }
 }
 

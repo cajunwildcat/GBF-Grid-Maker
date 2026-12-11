@@ -132,6 +132,42 @@ ul {
     }
 }
 
+#grid-stats {
+    margin: 5px 0 0 10px;
+    width: 340px;
+    color: #eefcfd;
+    font-family: Georgia, serif;
+    font-size: 13px;
+
+    &.hide { display: none; }
+    p { margin: 0 0 6px; }
+    .grid-stats-turn { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .grid-stats-scroll { max-height: min(790px, calc(100vh - 95px)); overflow: auto; }
+    table { width: 100%; border-collapse: collapse; background: #001e28; }
+    th, td { border: 1px solid #356c79; padding: 3px; text-align: right; }
+    td.capped-stat { color: #ffbf47; }
+    th:first-child { text-align: left; }
+    thead { position: sticky; top: 0; z-index: 1; background: #093d4d; }
+    thead img { width: 42px; height: 42px; object-fit: cover; object-position: top; display: block; margin: auto; }
+    input {
+        box-sizing: border-box;
+        width: 52px;
+        max-width: 100%;
+        padding: 3px 2px;
+        border: 1px solid #a18a6f;
+        border-radius: 3px;
+        background: #001e28;
+        color: #eefcfd;
+        font: inherit;
+        text-align: center;
+        appearance: textfield;
+    }
+    input::-webkit-inner-spin-button,
+    input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+    input:focus-visible { outline: 2px solid #62effe; }
+    input:invalid { outline: 2px solid #e65858; }
+}
+
 #filters {
     position: fixed;
     bottom: 0px;
@@ -552,6 +588,23 @@ ul {
     }
 }
 
+.weapon-uncap[data-trans="0"] {
+    background-image: url("assets/Icon_Yellow_Star.png");
+}
+
+.weapon-uncap[data-trans="3"] {
+    background-image: url("assets/Icon_Yellow_Star_Full.png");
+}
+
+.weapon-uncap[data-trans="4"][data-max-uncap="4"] {
+    background-image: url("assets/Icon_Blue_Star_Full.png");
+}
+
+.weapon-uncap[data-trans="4"][data-max-uncap="5"],
+.weapon-uncap[data-trans="4"][data-max-uncap="6"] {
+    background-image: url("assets/Icon_Blue_Star_Half.png");
+}
+
 .uncap-multi-button {
     position: absolute;
     width: 100%;
@@ -828,12 +881,50 @@ ul {
     padding: 10px;
 }
 
-li.active {
-    background-color: #d3d3d3;
+.dropdown li.active {
+    background-color: #255b76;
+    color: white;
 }
 
 .sortable-ghost {
     opacity: 0.4;
+}
+
+.setting-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.setting-help {
+    flex: none;
+    width: 21px;
+    height: 21px;
+    padding: 0;
+    border: 1px solid #a18a6f;
+    border-radius: 50%;
+    background: linear-gradient(to bottom, #85bccc, #255b76);
+    color: #eefcfd;
+    font: bold 15px Georgia, serif;
+}
+
+.setting-help:focus-visible {
+    outline: 2px solid #eefcfd;
+    outline-offset: 2px;
+}
+
+.tippy-box[data-theme~="grid"] {
+    border: 1px solid #a18a6f;
+    background: #292929;
+    color: #eefcfd;
+    font-family: "Noto Serif JP", serif;
+    font-size: 14px;
+    line-height: 1.4;
+    box-shadow: 0 3px 8px #0009;
+}
+
+.tippy-box[data-theme~="grid"] > .tippy-arrow {
+    color: #292929;
 }
 
 #awakening-dropdown {
@@ -892,6 +983,7 @@ li.active {
     }
 
     #help-settings {
+        position: relative;
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -899,6 +991,13 @@ li.active {
         height: 500px;
         margin-top: auto;
         margin-bottom: auto;
+
+        #close-popup-button {
+            top: 12px;
+            right: 12px;
+            font-size: 1.2em;
+            padding: 2px 8px;
+        }
 
         h2 {
             margin-top: 0;
