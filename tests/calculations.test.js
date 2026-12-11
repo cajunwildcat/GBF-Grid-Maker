@@ -34,8 +34,8 @@ function createCalculator() {
         setWeapons(weapons) {
             vm.runInContext(`weapons = ${JSON.stringify(weapons)}`, context);
         },
-        addSkill(name) {
-            vm.runInContext(`addWeaponSkillCalcData({ name: ${JSON.stringify(name)} }, "wp1")`, context);
+        addSkill(name, weaponSlot = "wp1") {
+            vm.runInContext(`addWeaponSkillCalcData({ name: ${JSON.stringify(name)} }, ${JSON.stringify(weaponSlot)})`, context);
         },
         get skills() {
             return JSON.parse(vm.runInContext(`JSON.stringify(calcData.wSkills.map(skill => ({
@@ -630,6 +630,49 @@ test("Draconic Majesty uses the weapon element and the matching aura family", ()
         `, calculator.context));
         assert.deepEqual(boosted, [["might", 36], ["hp", 36]]);
     }
+});
+
+test("mainhand-only and party-slot weapon skills target their intended characters", () => {
+    const calculate = (skillName, weaponSlot, charSlot) => {
+        const calculator = createCalculator();
+        calculator.addSkill(skillName, weaponSlot);
+        vm.runInContext(`
+            calcData.chars.mc = { tags: [] };
+            calcData.chars.char1 = { tags: [] };
+        `, calculator.context);
+        return JSON.parse(vm.runInContext(
+            `JSON.stringify(calcCharStats(${JSON.stringify(charSlot)}).map(({ statName, value }) => [statName, value]))`,
+            calculator.context
+        ));
+    };
+
+    assert.deepEqual(calculate("Mikill Las", "wp1", "mc"), []);
+    for (const [skill, penalty] of [["Mikill Las", -100], ["Mikill Las II", -50], ["Mikill Las III", 0]]) {
+        assert.deepEqual(calculate(skill, "mh", "mc"), [
+            ["da", penalty], ["ta", penalty], ["dmg cap", 10], ["dmg supp", 100000]
+        ]);
+    }
+    assert.deepEqual(calculate("Geisa Ari", "wp1", "mc"), []);
+    assert.deepEqual(calculate("Geisa Ari", "mh", "char1"), []);
+    assert.deepEqual(calculate("Geisa Ari", "mh", "mc"), [["na dmg amp", 30]]);
+});
+
+test("party slot targeting maps MC and character IDs to 1-based party positions", () => {
+    const calculator = createCalculator();
+    const calculate = charSlot => JSON.parse(vm.runInContext(`
+        calcData.chars[${JSON.stringify(charSlot)}] = { tags: [] };
+        JSON.stringify(calcCharStats(${JSON.stringify(charSlot)}).map(({ statName, value }) => [statName, value]));
+    `, calculator.context));
+    vm.runInContext(`
+        for (const [affectsSlot, value] of [[1, 10], [2, 20], [3, 30], [4, 40]]) {
+            calcData.wSkills.push({ value, statName: "hp", affects: "all", affectsSlot, addedBy: "mh", frame: "grid" });
+        }
+    `, calculator.context);
+
+    assert.deepEqual(calculate("mc"), [["hp", 10]]);
+    assert.deepEqual(calculate("char1"), [["hp", 20]]);
+    assert.deepEqual(calculate("char2"), [["hp", 30]]);
+    assert.deepEqual(calculate("char3"), [["hp", 40]]);
 });
 
 test("Fortitude supplemental damage scales with missing HP for every element", () => {

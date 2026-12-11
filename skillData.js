@@ -47,6 +47,14 @@ function ultimaFirstSkill(exMight, hp, extra = {}, extraFn) {
     });
     return result;
 }
+function mikillLas(multiattackPenalty) {
+    return [
+        { value: 100000, statName: "dmg supp", affects: "all", requiresWeaponSlot: "mh" },
+        { value: 10, statName: "dmg cap", affects: "all", requiresWeaponSlot: "mh" },
+        { value: multiattackPenalty, statName: "da", affects: "all", requiresWeaponSlot: "mh" },
+        { value: multiattackPenalty, statName: "ta", affects: "all", requiresWeaponSlot: "mh" }
+    ];
+}
 
 const auraPrefixesByElement = {
     fire: ["Ironflame's", "Taboo Doomfire's", "Fire's", "Hellfire's", "Inferno's"],
@@ -1181,6 +1189,13 @@ const weaponSkillData = {
     "Rebirth's Godshield III": [
         { value: 35, statName: "hp", affects: "<element>"}, { value: 10, statName: "bonus des dmg ca", affects: "<element>"}
     ],
+    //mainhand-only Hraesvelgr skills; Geisa Ari only affects the MC
+    "Geisa Ari": [
+        { value: 30, statName: "na dmg amp", affects: "all", requiresWeaponSlot: "mh", affectsSlot: 1 }
+    ],
+    "Mikill Las": mikillLas(-100),
+    "Mikill Las II": mikillLas(-50),
+    "Mikill Las III": mikillLas(0),
 }
 
 // Celestial weapon-type skills have a "II" upgrade adding 10 ele atk for the matching weapon type

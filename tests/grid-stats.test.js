@@ -455,6 +455,31 @@ test("selected Draconic Teluma skills calculate from their selection and weapon 
     assert.deepEqual(stats("char2"), {});
 });
 
+test("Mikill Las upgrades remove the mainhand multiattack penalties in stages", () => {
+    const grid = createGrid();
+    grid.elements.mh.dataset.itemId = "hraesvelgr";
+    grid.run(`
+        weapons.hraesvelgr = {
+            series: "celestial", element: "water", type: "gun", maxUncap: 6,
+            skill3: {
+                name: "Mikill Las", lvl: 150,
+                upgrades: [
+                    { name: "Mikill Las II", lvl: 220 },
+                    { name: "Mikill Las III", lvl: 240 }
+                ]
+            }
+        };
+        teamData.mhUncap = "5";
+        renderGridStats();
+    `);
+    const stats = () => Object.fromEntries(JSON.parse(grid.run('JSON.stringify(calcCharStats("char1"))')).map(({ statName, value }) => [statName, value]));
+    assert.deepEqual(stats(), { da: -100, ta: -100, "dmg cap": 10, "dmg supp": 100000 });
+    grid.run('teamData.mhTrans = "t2"; renderGridStats()');
+    assert.deepEqual(stats(), { da: -50, ta: -50, "dmg cap": 10, "dmg supp": 100000 });
+    grid.run('teamData.mhTrans = "t4"; renderGridStats()');
+    assert.deepEqual(stats(), { da: 0, ta: 0, "dmg cap": 10, "dmg supp": 100000 });
+});
+
 test("right side selection is exclusive and saved", () => {
     const grid = createGrid();
     assert.equal(grid.run("rightSideContent"), "none");

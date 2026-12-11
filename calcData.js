@@ -14,6 +14,7 @@ function getSkillLevelStats(levels, skillLevel) {
 
 function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
     if (!enableCalcs) return;
+    const partySlot = charSlot === "mc" ? 1 : /^char\d+$/.test(charSlot) ? Number(charSlot.slice(4)) + 1 : undefined;
     let skillInfo = {
         hp: hp,
         turn: turn,
@@ -23,7 +24,9 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
     let char = calcData.chars[charSlot];
     let wSkills = calcData.wSkills.filter(s =>
         (char.tags.includes(s.affects) || s.affects == "all") &&
-        (!s.requires || s.requires.every(tag => char.tags.includes(tag)))
+        (!s.requires || s.requires.every(tag => char.tags.includes(tag))) &&
+        (!s.affectsSlot || s.affectsSlot === partySlot) &&
+        (!s.requiresWeaponSlot || (s.sourceSlot ?? (s.addedBy?.endsWith("Awk") ? s.addedBy.slice(0, -3) : s.addedBy)) === s.requiresWeaponSlot)
     );
     wSkills = wSkills.map(s => { return { ...s } });
     let sSkills = calcData.sSkills;
@@ -333,6 +336,7 @@ function addAwakeningStats(button, weapon, awk) {
     if (!stats) return;
     stats.forEach(s => {
         s.addedBy = `${button.id}Awk`;
+        s.sourceSlot = button.id;
         s.frame = "grid";
         switch (s.affects) {
             case "<element>": s.affects = `element:${weapon.element}`; break;
