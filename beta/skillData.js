@@ -3,7 +3,11 @@ const optimusMods = { "Fire's": { element: "Fire", size: "small" }, "Water's": {
 const odiousMods = {"Taboo Doomfire's": "Fire", "Taboo Allowater's": "Water", "Taboo Famishgold's": "Earth", "Taboo Dreadwind's": "Wind", "Taboo Banelight's": "Light", "Taboo Netherfell's": "Dark" }
 const unboostedMods = {
     "Blaze's": "Fire", "Snowfall's": "Water", "Ridge's": "Earth", "Tranquility's": "Wind", "Glimmer's": "Light", "Purgatory's": "Dark",
-    "Scarlet": "Fire", "Cobalt": "Water", "Amber": "Earth", "Jade": "Wind", "Golden": "Light", "Graphite": "Dark"
+    "Scarlet": "Fire", "Cobalt": "Water", "Amber": "Earth", "Jade": "Wind", "Golden": "Light", "Graphite": "Dark",
+    // Supremacy (Xeno and Exo weapons); "True" may precede these prefixes
+    "Dreadflame's": "Fire", "Glacial": "Water", "Adjudicator's": "Earth", "Horseman's": "Wind", "Solaris's": "Light", "Phantom's": "Dark",
+    // Sovereign (Astral weapons)
+    "Heliacal": "Fire", "Verglas": "Water", "Evergreen": "Earth", "Verdant": "Wind", "Radiant": "Light", "Slaughterous": "Dark"
 };
 const vivificationMods = {
     "Iron's": "Ironflame's", "Ocean's": "Oceansoul's", "Life's": "Lifetree's",
@@ -111,14 +115,15 @@ const weaponAwakeningData = {
     moros: { ca: awakeningStats(["weapon:sabre", "weapon:bow"], [["ca dmg cap", 20], ["ex might", 10], ["hp", 10]]) }
 };
 
-const auraPrefixesByElement = {
-    fire: ["Ironflame's", "Taboo Doomfire's", "Fire's", "Hellfire's", "Inferno's"],
-    water: ["Oceansoul's", "Taboo Allowater's", "Water's", "Tsunami's", "Hoarfrost's"],
-    earth: ["Lifetree's", "Taboo Famishgold's", "Earth's", "Mountain's", "Terra's"],
-    wind: ["Stormwyrm's", "Taboo Dreadwind's", "Wind's", "Whirlwind's", "Ventosus's"],
-    light: ["Knightcode's", "Taboo Banelight's", "Light's", "Thunder's", "Zion's"],
-    dark: ["Mistfall's", "Taboo Netherfell's", "Dark's", "Hatred's", "Oblivion's"]
-};
+// Every omega, odious and optimus aura prefix, grouped by lowercase element.
+const auraPrefixesByElement = {};
+for (const [prefix, element] of [
+    ...Object.entries(omegaMods),
+    ...Object.entries(odiousMods),
+    ...Object.entries(optimusMods).map(([prefix, { element }]) => [prefix, element])
+]) {
+    (auraPrefixesByElement[element.toLowerCase()] ??= []).push(prefix);
+}
 const gridSkillCaps = {
     //red
     "might": { cap: Number.POSITIVE_INFINITY, sortOrder: 1 },
@@ -187,7 +192,6 @@ const gridSkillCaps = {
     "na dmg cap": { cap: 20, sortOrder: 303 },
     "ca dmg": { cap: 120, sortOrder: 304 },
     "ca dmg cap": { cap: 100, sortOrder: 305 },
-    "ca dmg cap (sp)": { cap: 100, sortOrder: 306 },
     "ca dmg supp": { cap: 1000000, sortOrder: 307 },
     "cb dmg": { cap: 120, sortOrder: 308 },
     "cb dmg cap": { cap: 100, sortOrder: 309 },
@@ -263,7 +267,11 @@ const weaponSkillData = {
     },
 
     "arts": {
-        "unboosted": [{ value: 20, statName: "skill dmg cap", affects: "<element>" }]
+        "unboosted": {
+            10: [{ value: 10, statName: "skill dmg cap", affects: "<element>" }],
+            15: [{ value: 15, statName: "skill dmg cap", affects: "<element>" }],
+            20: [{ value: 20, statName: "skill dmg cap", affects: "<element>" }]
+        }
     },
 
     "ascendancy": {
@@ -357,17 +365,11 @@ const weaponSkillData = {
 
     "clarity": {
         "small": {
-            10: [{ value: 3, statName: "counter rate", affects: "<element>", unboosted: true }, { value: 20, statName: "counter dmg", affects: "<element>" }],
             15: [{ value: 3, statName: "counter rate", affects: "<element>", unboosted: true }, { value: 20, statName: "counter dmg", affects: "<element>" }]
         },
         "medium": {
             10: [{ value: 3, statName: "counter rate", affects: "<element>", unboosted: true }, { value: 16, statName: "counter dmg", affects: "<element>" }],
             15: [{ value: 3, statName: "counter rate", affects: "<element>", unboosted: true }, { value: 23.5, statName: "counter dmg", affects: "<element>" }]
-        },
-        "big": {
-            10: [{ value: 3, statName: "counter rate", affects: "<element>", unboosted: true }, { value: 20, statName: "counter dmg", affects: "<element>" }],
-            15: [{ value: 3, statName: "counter rate", affects: "<element>", unboosted: true }, { value: 30, statName: "counter dmg", affects: "<element>" }],
-            20: [{ value: 3, statName: "counter rate", affects: "<element>", unboosted: true }, { value: 35, statName: "counter dmg", affects: "<element>" }]
         }
     },
 
@@ -509,7 +511,9 @@ const weaponSkillData = {
         },
         "big": {
             10: [{ value: 3.45, statName: "ta", affects: "<element>" }, { value: 15, statName: "might", affects: "<element>" }],
-            15: [{ value: 4.2, statName: "ta", affects: "<element>" }, { value: 18, statName: "might", affects: "<element>" }]
+            15: [{ value: 4.2, statName: "ta", affects: "<element>" }, { value: 18, statName: "might", affects: "<element>" }],
+            20: [{ value: 4.95, statName: "ta", affects: "<element>" }, { value: 20, statName: "might", affects: "<element>" }],
+            25: [{ value: 5.7, statName: "ta", affects: "<element>" }, { value: 22, statName: "might", affects: "<element>" }]
         },
         "big odious": {
             10: [{ value: 18, statName: "odious might", affects: "<element>" }, { value: 4.14, statName: "ta", affects: "<element>" }],
@@ -640,7 +644,8 @@ const weaponSkillData = {
         "big": {
             10: [{ value: 15, statName: "hp", affects: "<element>" }, { value: 15, statName: "might", affects: "<element>" }],
             15: [{ value: 18, statName: "hp", affects: "<element>" }, { value: 18, statName: "might", affects: "<element>" }],
-            20: [{ value: 20, statName: "hp", affects: "<element>" }, { value: 20, statName: "might", affects: "<element>" }]
+            20: [{ value: 20, statName: "hp", affects: "<element>" }, { value: 20, statName: "might", affects: "<element>" }],
+            25: [{ value: 22, statName: "hp", affects: "<element>" }, { value: 22, statName: "might", affects: "<element>" }]
         },
         "big ii": {
             20: [{ value: 22, statName: "hp", affects: "<element>" }, { value: 22, statName: "might", affects: "<element>" }],
@@ -681,8 +686,9 @@ const weaponSkillData = {
             20: [{ value: 22, statName: "might", affects: "<element>" }]
         },
         "massive": {
-            10: [{ value: 25, statName: "might", affects: "<element>" }],
-            15: [{ value: 33, statName: "might", affects: "<element>" }]
+            10: [{ value: 17, statName: "might", affects: "<element>" }],
+            15: [{ value: 22, statName: "might", affects: "<element>" }],
+            20: [{ value: 25.5, statName: "might", affects: "<element>" }]
         },
     },
     "mystery": {
@@ -822,7 +828,8 @@ const weaponSkillData = {
         },
         "medium": {
             10: [{ value: 3.5, statName: "da", affects: "<element>" }, { value: 5, statName: "crit", affects: "<element>" }],
-            15: [{ value: 5, statName: "da", affects: "<element>" }, { value: 6.5, statName: "crit", affects: "<element>" }]
+            15: [{ value: 5, statName: "da", affects: "<element>" }, { value: 6.5, statName: "crit", affects: "<element>" }],
+            20: [{ value: 6, statName: "da", affects: "<element>" }, { value: 7.5, statName: "crit", affects: "<element>" }]
         },
     },
 
@@ -876,6 +883,59 @@ const weaponSkillData = {
             10: [{ value: 1.35, statName: "ta", affects: "<element>" }, { value: 2, statName: "crit", affects: "<element>" }],
             15: [{ value: 2, statName: "ta", affects: "<element>" }, { value: 3, statName: "crit", affects: "<element>" }]
         },
+        "medium": {
+            10: [{ value: 2.15, statName: "ta", affects: "<element>" }, { value: 5, statName: "crit", affects: "<element>" }],
+            15: [{ value: 2.9, statName: "ta", affects: "<element>" }, { value: 6.5, statName: "crit", affects: "<element>" }]
+        },
+    },
+    "resolve": {
+        "medium": {
+            10: [{ value: 5, statName: "crit", affects: "<element>" }, { value: 3, statName: "counter rate", affects: "<element>", unboosted: true }, { value: 16, statName: "counter dmg", affects: "<element>" }],
+            15: [{ value: 6.5, statName: "crit", affects: "<element>" }, { value: 3, statName: "counter rate", affects: "<element>", unboosted: true }, { value: 23.5, statName: "counter dmg", affects: "<element>" }]
+        }
+    },
+    // Boost to DA and TA per turn, reaching its maximum after 10 turns
+    "abandon": {
+        "small": {
+            10: [{ value: (i) => ProgressionFormula(i.turn, 0.175, 1.75), statName: "da", affects: "<element>" }, { value: (i) => ProgressionFormula(i.turn, 0.175, 1.75), statName: "ta", affects: "<element>" }],
+            15: [{ value: (i) => ProgressionFormula(i.turn, 0.25, 2.5), statName: "da", affects: "<element>" }, { value: (i) => ProgressionFormula(i.turn, 0.25, 2.5), statName: "ta", affects: "<element>" }]
+        }
+    },
+    // EX skills of Xeno and Exo weapons, e.g. "Dreadflame's Supremacy", "True Dreadflame's Supremacy", "Dreadflame's Supremacy: Decimation"
+    "supremacy": {
+        "unboosted": {
+            10: [{ value: 18, statName: "ex might", affects: "<element>" }],
+            15: [{ value: 23, statName: "ex might", affects: "<element>" }],
+            20: [{ value: 25.5, statName: "ex might", affects: "<element>" }]
+        }
+    },
+    "true supremacy": {
+        "unboosted": {
+            10: [{ value: 18, statName: "ex might", affects: "<element>" }, { value: 12, statName: "hp", affects: "<element>" }],
+            15: [{ value: 23, statName: "ex might", affects: "<element>" }, { value: 14.5, statName: "hp", affects: "<element>" }],
+            20: [{ value: 25.5, statName: "ex might", affects: "<element>" }, { value: 16, statName: "hp", affects: "<element>" }]
+        }
+    },
+    "supremacy: decimation": {
+        "unboosted": {
+            10: [{ value: 18, statName: "ex might", affects: "<element>" }, { value: 5, statName: "dmg cap", affects: "<element>" }],
+            15: [{ value: 23, statName: "ex might", affects: "<element>" }, { value: 5, statName: "dmg cap", affects: "<element>" }],
+            20: [{ value: 25.5, statName: "ex might", affects: "<element>" }, { value: 5, statName: "dmg cap", affects: "<element>" }]
+        }
+    },
+    // EX skill of Astral weapons, e.g. "Heliacal Sovereign"
+    "sovereign": {
+        "unboosted": {
+            10: [{ value: 25, statName: "ex might", affects: "<element>" }],
+            15: [{ value: 33, statName: "ex might", affects: "<element>" }],
+            20: [{ value: 37, statName: "ex might", affects: "<element>" }]
+        }
+    },
+    // Boosts chain bursts of any element
+    "Chain Force": {
+        10: [{ value: 40, statName: "cb dmg", affects: "all" }, { value: 20, statName: "cb dmg cap", affects: "all" }],
+        15: [{ value: 50, statName: "cb dmg", affects: "all" }, { value: 30, statName: "cb dmg cap", affects: "all" }],
+        20: [{ value: 60, statName: "cb dmg", affects: "all" }, { value: 40, statName: "cb dmg cap", affects: "all" }]
     },
 
     "spectacle": {
@@ -924,8 +984,8 @@ const weaponSkillData = {
             15: [{ value: (i) => StaminaFormula(i.hp, "small", 15, 79.1), statName: "odious stamina", affects: "<element>"}],
         },
         "big odious": {
-            10: [{ value: (i) => StaminaFormula(i.hp, "big", 10, 53.5), statName: "odious stamina", affects: "<element>"}],
-            15: [{ value: (i) => StaminaFormula(i.hp, "big", 15, 53.5), statName: "odious stamina", affects: "<element>"}],
+            10: [{ value: (i) => StaminaFormula(i.hp, "big", 10, 53.0), statName: "odious stamina", affects: "<element>"}],
+            15: [{ value: (i) => StaminaFormula(i.hp, "big", 15, 53.0), statName: "odious stamina", affects: "<element>"}],
         },
     },
 
