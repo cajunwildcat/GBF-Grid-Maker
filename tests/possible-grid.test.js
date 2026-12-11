@@ -273,7 +273,7 @@ test("selectable skill tooltip follows its selection, language, rebuild and remo
     assert.equal(grid.context.skill.dataset.skillEnlabel, undefined);
 });
 
-test("characters use charid and clearing conflicts removes their calculation data", () => {
+test("characters use charid to clear conflicting versions", () => {
     const grid = createGrid();
     const a = grid.slot("char1", "characters");
     const b = grid.slot("char8", "characters");
@@ -281,7 +281,6 @@ test("characters use charid and clearing conflicts removes their calculation dat
     grid.set(a, "c1");
     grid.set(b, "c2");
     assert.equal(a.dataset.itemId, "");
-    assert.equal(grid.run("calcData.chars['1']"), undefined);
     grid.set(a, "c3");
     assert.equal(b.dataset.itemId, "c2");
 });

@@ -1,8 +1,5 @@
 function importDataV1(data) {
-    document.querySelectorAll(".grid-input").forEach(button => {
-        gridInputContextMenu(null, button);
-    });
-    teamData = {};
+    clearGrid();
     let team = {}, weapons = {}, summons = {};
     data = data.replace("{{TeamSpread", "").replace(/(?:\r\n|\r|\n)/g, '');
     data = data.split("}}").slice(0, -2);

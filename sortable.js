@@ -74,11 +74,8 @@ function swapItems(e) {
             teamData[newKey] = oldData[key];
         });
     }
-    if (draggedElement.dataset.options === "characters") {
-        const draggedSlot = draggedID.replace("char", "");
-        const swappedSlot = swappedID.replace("char", "");
-        [calcData.chars[draggedSlot], calcData.chars[swappedSlot]] = [calcData.chars[swappedSlot], calcData.chars[draggedSlot]];
-    } else {
+    // Character calculation data is rebuilt from the grid by renderGridStats.
+    if (draggedElement.dataset.options !== "characters") {
         const skills = draggedElement.dataset.options === "weapons" ? calcData.wSkills : calcData.sSkills;
         skills.forEach(skill => {
             for (const suffix of ["", "Awk"]) {

@@ -1,7 +1,7 @@
 let cOptions = [];
 let wOptions = [];
 let sOptions = [];
-let aOptoins = [];
+let abilityOptions = [];
 let clOptions = [];
 let minoOptions = [];
 let shieldOptions = [];
@@ -29,12 +29,32 @@ let gridStatsInputTimer = null;
 let djeeta = true;
 let enforcePossibleGrid = false;
 
+// Seasonal series: search tag prefix (e.g. "S.Vira") and Japanese summon name suffix.
+const seasonalSeries = [
+    { match: "grand", tag: "G", jp: "リミテッド" },
+    { match: "summer", tag: "S", jp: "水着" },
+    { match: "halloween", tag: "H", jp: "ハロウィン" },
+    { match: "holiday", tag: "C", jp: "クリスマス" },
+    { match: "yukata", tag: "Y", jp: "浴衣" },
+    { match: "valentine", tag: "V", jp: "バレンタイン" },
+    { match: "formal", tag: "F", jp: "ドレスアップ" }
+];
+
+function matchingSeries(series) {
+    const lower = series?.toLowerCase() ?? "";
+    return seasonalSeries.filter(s => lower.includes(s.match));
+}
+
+// The first configured alias list for an item's full name, base name, ID, or extra keys.
+function findAliases(name, id, ...extraKeys) {
+    return [name, name.split(" (")[0], id, ...extraKeys].map(key => aliases[key]).find(Boolean) ?? [];
+}
+
 window.onload = async (e) => {
     setupStaticButtons();
 
-    await fetch("https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/grid-maker-mins.json")
-        .then(function (response) { return response.json(); })
-        .then((response) => minData = response);
+    const minData = await fetch("https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/grid-maker-mins.json")
+        .then(response => response.json());
     characters = minData.characters;
     for (let id in characters) {
         let c = characters[id];
@@ -43,30 +63,8 @@ window.onload = async (e) => {
 
         let metas = [id.toString()];
         let jpname = c.jpPageName ? c.jpPageName : name;
-        if (c.series && c.series.toLowerCase().includes("grand")) {
-            metas.push(`G.${name.split(" (")[0]}`)
-        }
-        if (c.series && c.series.toLowerCase().includes("summer")) {
-            metas.push(`S.${name.split(" (")[0]}`)
-        }
-        if (c.series && c.series.toLowerCase().includes("halloween")) {
-            metas.push(`H.${name.split(" (")[0]}`)
-        }
-        if (c.series && c.series.toLowerCase().includes("holiday")) {
-            metas.push(`C.${name.split(" (")[0]}`)
-        }
-        if (c.series && c.series.toLowerCase().includes("yukata")) {
-            metas.push(`Y.${name.split(" (")[0]}`)
-        }
-        if (c.series && c.series.toLowerCase().includes("valentine")) {
-            metas.push(`V.${name.split(" (")[0]}`)
-        }
-        if (c.series && c.series.toLowerCase().includes("formal")) {
-            metas.push(`F.${name.split(" (")[0]}`)
-        }
-        if (alias = (aliases[name] || aliases[name.split(' (')[0]] || aliases[id])) {
-            metas.push(...alias);
-        }
+        for (const series of matchingSeries(c.series)) metas.push(`${series.tag}.${name.split(" (")[0]}`);
+        metas.push(...findAliases(name, id));
 
         let weight = 0;
         if (weights[name]) weight = weights[name];
@@ -88,41 +86,15 @@ window.onload = async (e) => {
         let weight = 0;
         if (weights[name]) weight = weights[name];
         else if (s.series == "omega") weight = 1;
-        else if (s == "optimus") weight = 1;
-        else if (s == "collab") weight = -1;
+        else if (s.series == "optimus") weight = 1;
+        else if (s.series == "odious") weight = 1;
+        else if (s.series == "collab") weight = -1;
 
-        let metas = [id.toString()];
-        if (alias = (aliases[name] || aliases[name.split(' (')[0]] || aliases[id] || aliases[name.split(' Omega')[0]])) {
-            metas.push(...alias);
-        }
+        let metas = [id.toString(), ...findAliases(name, id, name.split(' Omega')[0])];
         let jpname = s.jpname;
-        if (s.series && s.series.toLowerCase().includes("grand")) {
-            metas.push(`G.${name.split(" (")[0]}`)
-            jpname += " (リミテッド)";
-        }
-        if (s.series && s.series.toLowerCase().includes("summer")) {
-            metas.push(`S.${name.split(" (")[0]}`)
-            jpname += " (水着)";
-        }
-        if (s.series && s.series.toLowerCase().includes("halloween")) {
-            metas.push(`H.${name.split(" (")[0]}`)
-            jpname += " (ハロウィン)";
-        }
-        if (s.series && s.series.toLowerCase().includes("holiday")) {
-            metas.push(`C.${name.split(" (")[0]}`)
-            jpname += " (クリスマス)";
-        }
-        if (s.series && s.series.toLowerCase().includes("yukata")) {
-            metas.push(`Y.${name.split(" (")[0]}`)
-            jpname += " (浴衣)";
-        }
-        if (s.series && s.series.toLowerCase().includes("valentine")) {
-            metas.push(`V.${name.split(" (")[0]}`)
-            jpname += " (バレンタイン)";
-        }
-        if (s.series && s.series.toLowerCase().includes("formal")) {
-            metas.push(`F.${name.split(" (")[0]}`)
-            jpname += " (ドレスアップ)";
+        for (const series of matchingSeries(s.series)) {
+            metas.push(`${series.tag}.${name.split(" (")[0]}`);
+            jpname += ` (${series.jp})`;
         }
         if (name.includes("(SSR)")) jpname += " (SSR)";
         if (name.includes("(SR)")) jpname += " (SR)";
@@ -167,9 +139,7 @@ window.onload = async (e) => {
             .replace(/[łŁ]/g, letter => letter === "ł" ? "l" : "L");
         if (unaccentedName !== name) metas.push(unaccentedName);
         if (w.character) metas.push(`${w.character.split(" (")[0]} ${w.type}`);
-        if (alias = (aliases[name] || aliases[name.split(' (')[0]] || aliases[id])) {
-            metas.push(...alias);
-        }
+        metas.push(...findAliases(name, id));
 
         wOptions.push({
             label: name,
@@ -186,12 +156,9 @@ window.onload = async (e) => {
         let abil = abilities[id];
         if (abil.ix == "s1" || abilityExclusions.includes(abil.name)) continue;
 
-        let metas = [id];
-        if (alias = (aliases[id])) {
-            metas.push(...alias);
-        }
+        let metas = [id, ...(aliases[id] ?? [])];
 
-        aOptoins.push({
+        abilityOptions.push({
             label: abil.name,
             jplabel: abil.jpname ? abil.jpname : abil.name,
             metatags: metas,
@@ -201,11 +168,8 @@ window.onload = async (e) => {
 
     classes = minData.classes;
     for (let id in classes) {
-        cl = classes[id];
-        let metas = [cl.imgid, cl.jpname, id.toString()];
-        if (alias = (aliases[cl])) {
-            metas.push(...alias);
-        }
+        const cl = classes[id];
+        let metas = [cl.imgid, cl.jpname, id.toString(), ...(aliases[cl.name] ?? [])];
 
         clOptions.push({
             label: cl.name,
@@ -218,10 +182,7 @@ window.onload = async (e) => {
     minos = minData.minos;
     for (let id in minos) {
         let m = minos[id];
-        let metas = [id];
-        if (alias = (aliases[m.name])) {
-            metas.push(...alias);
-        }
+        let metas = [id, ...(aliases[m.name] ?? [])];
 
         minoOptions.push({
             label: m.name,
@@ -234,10 +195,7 @@ window.onload = async (e) => {
     shields = minData.shields;
     for (let id in shields) {
         let s = shields[id];
-        let metas = [id];
-        if (alias = (aliases[s.name])) {
-            metas.push(...alias);
-        }
+        let metas = [id, ...(aliases[s.name] ?? [])];
 
         shieldOptions.push({
             label: s.name,
@@ -252,10 +210,7 @@ window.onload = async (e) => {
         let b = bullets[id];
         let type = ["", "parabellum", "rifle", "cartridge", "aetherial"][id.toString()[0]];
         b.type = type;
-        let metas = [id];
-        if (alias = (aliases[b.name])) {
-            metas.push(...alias);
-        }
+        let metas = [id, ...(aliases[b.name] ?? [])];
 
         bulletOptions.push({
             label: b.name,
@@ -285,7 +240,7 @@ const optionSets = {
     characters: cOptions,
     weapons: wOptions,
     summons: sOptions,
-    skills: aOptoins,
+    skills: abilityOptions,
     opusSkill2: opusSkillOptions.skill2,
     opusSkill3: opusSkillOptions.skill3,
     ccwSkill2: ccwSkillOptions.skill2,
@@ -370,7 +325,7 @@ function setupButtonSearch() {
                 setButtonToItem(activeButton, activeButton.dataset.options, selectedOption);
                 let nextButton = document.querySelector(`[tabIndex='${activeButton.tabIndex + 1}']`);
                 hideDropdown();
-                nextButton.focus();
+                nextButton?.focus();
             }
         }
     });
@@ -655,17 +610,36 @@ async function importClipboardURL() {
     }
 }
 
+// Option sets for weapon skills chosen by the user, by series and 1-based skill number.
+const selectableWeaponSkills = {
+    "dark opus": { 2: "opusSkill2", 3: "opusSkill3" },
+    draconic: { 2: "draconicSkill2", 3: "draconicSkill3" },
+    draconicprovenance: { 2: "draconicSkill2", 3: "draconicSkill3" },
+    ultima: { 1: "ultimaSkill1", 2: "ultimaSkill2", 3: "ultimaSkill3" },
+    destroyer: { 3: "destroyerSkill3" },
+    ccw: { 2: "ccwSkill2" }
+};
+// Series whose selected options have calculation data (see addWeaponSkillCalcData).
+const calculatedSelectableSeries = ["ultima", "draconic", "draconicprovenance"];
+
+function selectableWeaponSkill(weapon, skillNumber, skill) {
+    const optionSet = selectableWeaponSkills[weapon.series]?.[skillNumber];
+    // Only CCW weapons with a blank second skill have a selectable skill.
+    if (weapon.series === "ccw" && !skill?.icon?.includes("blank")) return null;
+    return optionSet ?? null;
+}
+
 function getCalcSkills(weapon, level) {
     return ["skill1", "skill2", "skill3", "skill4"].map((key, i) => {
         const skill = resolveSkillAtLevel(weapon[key], level);
         if (!skill?.name) return null;
-        if (["draconic", "draconicprovenance"].includes(weapon.series) && (i === 1 || i === 2)) {
-            const selection = teamData[`draconicSkill${i + 1}`];
-            return selection ? { ...skill, name: `Draconic ${i + 1}:${selection}:${weapon.element}` } : null;
-        }
-        if (weapon.series !== "ultima" || i > 2) return skill;
-        const selection = teamData[`ultimaSkill${i + 1}`];
-        return selection ? { ...skill, name: `Ultima ${i + 1}:${selection}` } : null;
+        const optionSet = selectableWeaponSkill(weapon, i + 1, skill);
+        if (!optionSet || !calculatedSelectableSeries.includes(weapon.series)) return skill;
+        const selection = teamData[optionSet];
+        if (!selection) return null;
+        return weapon.series === "ultima"
+            ? { ...skill, name: `Ultima ${i + 1}:${selection}` }
+            : { ...skill, name: `Draconic ${i + 1}:${selection}:${weapon.element}` };
     }).filter(Boolean);
 }
 
@@ -709,7 +683,9 @@ function renderGridStats() {
             };
         } else {
             const char = characters[button.dataset.itemId];
-            calcData.chars[slot] = { tags: [`element:${char.element}`, ...char.weapon.map(w => `weapon:${w}`), ...char.race.map(r => `race:${r}`)].map(tag => tag.toLowerCase()) };
+            calcData.chars[slot] = {
+                tags: [`element:${char.element}`, ...char.weapon.map(w => `weapon:${w}`), ...char.race.map(r => `race:${r}`)].map(tag => tag.toLowerCase())
+            };
         }
         return { button, stats: calcCharStats(slot, gridStatsHP[slot], gridStatsTurn) };
     });
@@ -794,6 +770,7 @@ function renderGridStats() {
         hpRow.appendChild(hpCell);
     });
     const body = table.createTBody();
+    const formatter = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
     function renderRows() {
         body.replaceChildren();
         const statNames = new Set(columns.flatMap(column => column ? column.stats.map(stat => stat.statName) : []));
@@ -807,7 +784,7 @@ function renderGridStats() {
                 const cell = row.insertCell();
                 if (column) {
                     const value = column.stats.filter(stat => stat.statName === name).reduce((sum, stat) => sum + stat.value, 0);
-                    cell.textContent = new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(value);
+                    cell.textContent = formatter.format(value);
                     if (Number.isFinite(gridSkillCaps[name].cap) && value >= gridSkillCaps[name].cap) {
                         cell.classList.add("capped-stat");
                     }
@@ -930,7 +907,7 @@ function gridInputClick(event, sort = true, button = null) {
     if (sort) {
         options = options.sort((a, b) => a.label.localeCompare(b.label));
     }
-    if (dropdown.style.display === 'flex' && (activeButton === button || (button.nodeName != "button" && activeButton === button.parentElement))) {
+    if (dropdown.style.display === 'flex' && (activeButton === button || (button.nodeName !== "BUTTON" && activeButton === button.parentElement))) {
         hideDropdown();
     } else {
         showDropdown(event, options);
@@ -974,7 +951,7 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
         removeBulletDiv();
     }
     else if (button.id == "s-main") {
-        const otherButton = Array(...document.querySelectorAll("#s-main")).find(e => e !== button);
+        const otherButton = otherMainSummon(button);
         if (otherButton) {
             otherButton.style.backgroundImage = null;
             otherButton.querySelector(".uncap")?.remove();
@@ -1003,7 +980,6 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
     }
 
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy !== button.id && s.addedBy !== `${button.id}Awk`);
-    if (button.dataset.options === "characters") delete calcData.chars[button.id.replace("char", "")];
     if (button.dataset.options === "summons") calcData.sSkills = calcData.sSkills.filter(s => s.addedBy != button.id);
     delete teamData[button.id];
     delete teamData[button.id + "Uncap"];
@@ -1016,6 +992,11 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
     scheduleGridStatsUpdate();
 }
 
+// The main summon appears twice (party and summon grid); both buttons share the "s-main" ID.
+function otherMainSummon(button) {
+    return [...document.querySelectorAll("#s-main")].find(e => e !== button);
+}
+
 function removeQuickSummonButton(button) {
     const quickSummon = button.querySelector(".quick-summon-toggle");
     if (!quickSummon) return;
@@ -1024,7 +1005,8 @@ function removeQuickSummonButton(button) {
 }
 
 function removeBulletDiv() {
-    if (bulletDiv = document.querySelector("#bullets")) {
+    const bulletDiv = document.querySelector("#bullets");
+    if (bulletDiv) {
         while (bulletDiv.firstChild) {
             delete teamData[bulletDiv.firstChild.id];
             bulletDiv.firstChild.remove();
@@ -1206,14 +1188,10 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
             gridInputContextMenu(null, button, true);
         }
     }
-    Object.keys(teamData)?.filter(key => key === button.id || key.match(new RegExp(`${button.id}[^\\d]`))).forEach(key => delete teamData[key]);
+    Object.keys(teamData).filter(key => key === button.id || new RegExp(`^${button.id}\\D`).test(key)).forEach(key => delete teamData[key]);
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy !== button.id && s.addedBy !== `${button.id}Awk`);
 
     let itemName = selectedOption.label;
-    if (id == button.dataset.itemId && !button.id == "s-main") {
-        setButtonBackground(button, selectedOption, optionSet, uncap, id);
-        return;
-    }
     button.dataset.itemId = id;
     switch (optionSet) {
         case 'classes':
@@ -1232,11 +1210,6 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
             if (parseInt(button.id.replace("char", "")) >= 6 && !unlimited) {
                 toggleUnlimited();
             }
-            let char = characters[selectedOption.metatags[0]];
-            calcData.chars[button.id.replace("char", "")] = {
-                tags: [`element:${char.element}`, ...char.weapon.map(w => `weapon:${w}`), ...char.race.map(r => `race:${r}`)].map(e => e.toLowerCase())
-            }
-
             if (button.querySelector(".c-awakening")) {
                 delete teamData[button.querySelector(".c-awakening").id];
                 button.querySelector(".c-awakening").remove();
@@ -1310,6 +1283,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
 
 function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
     let backgroundUrl = '';
+    let art, type;
     switch (optionSet) {
         case 'skills':
             backgroundUrl = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/abilities/${id}.webp`;
@@ -1383,7 +1357,7 @@ function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
     }
     button.style.backgroundImage = backgroundUrl;
     if (button.id == "s-main") {
-        let otherButton = Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0];
+        let otherButton = otherMainSummon(button);
         if (backgroundUrl.includes("/icon/")) backgroundUrl = backgroundUrl.replace("/icon/", "/party_main/");
         else backgroundUrl = backgroundUrl.replace("/party_main/", "/icon/");
         otherButton.style.backgroundImage = backgroundUrl;
@@ -1469,7 +1443,7 @@ function setWeaponSkillTooltip(skill, name) {
 
 function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
     let skills = button.parentElement.querySelector(".w-skills");
-    let weapon = weapons[weaponID];
+    const weapon = weapons[weaponID];
     button.querySelector(".missing-skill-warning")?.remove();
     const savedBackgrounds = keepSelections ? (skills._savedBackgrounds ??= {}) : (skills._savedBackgrounds = {});
     const savedLabels = keepSelections ? (skills._savedSkillLabels ??= {}) : (skills._savedSkillLabels = {});
@@ -1484,93 +1458,25 @@ function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != button.id);
     const trans = teamData[button.id + "Trans"];
     const level = uncapLevels[trans ?? uncap] ?? 250;
-    weapon = {
-        ...weapon,
-        skill1: resolveSkillAtLevel(weapon.skill1, level) ?? {},
-        skill2: resolveSkillAtLevel(weapon.skill2, level) ?? {},
-        skill3: resolveSkillAtLevel(weapon.skill3, level) ?? {},
-        skill4: resolveSkillAtLevel(weapon.skill4, level) ?? {},
-    };
-    if (weapon.skill1.name) {
+    for (const [index, skillKey] of ["skill1", "skill2", "skill3", "skill4"].entries()) {
+        const resolved = resolveSkillAtLevel(weapon[skillKey], level);
+        if (!resolved?.name) continue;
+        const optionSet = selectableWeaponSkill(weapon, index + 1, resolved);
         let skill;
-        if (weapon.series === "ultima") {
-            skill = document.createElement("button");
-            skill = addSelectableWeaponSkill(skill, "ultimaSkill1");
+        if (optionSet) {
+            skill = addSelectableWeaponSkill(document.createElement("button"), optionSet);
+            skill.dataset.element = weapon.element;
             skill.dataset.weaponType = weapon.type;
         }
         else {
             skill = document.createElement("img");
-            skill.alt = weapon.skill1.name;
-            setWeaponSkillTooltip(skill, weapon.skill1.name);
-            skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill1.icon}.webp`;
+            skill.alt = resolved.name;
+            setWeaponSkillTooltip(skill, resolved.name);
+            skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${resolved.icon}.webp`;
         }
         skills.appendChild(skill);
-        if (weapon.series !== "ultima") addWeaponSkillCalcData(weapon.skill1, button.id);
-    }
-    if (weapon.skill2.name) {
-        let skill;
-        if (weapon.series === "dark opus") {
-            skill = document.createElement("button");
-            skill = addSelectableWeaponSkill(skill, "opusSkill2");
-        }
-        else if (weapon.series === "draconic" || weapon.series === "draconicprovenance") {
-            skill = document.createElement("button");
-            skill = addSelectableWeaponSkill(skill, "draconicSkill2");
-            skill.dataset.element = weapon.element;
-        }
-        else if (weapon.series === "ultima") {
-            skill = document.createElement("button");
-            skill = addSelectableWeaponSkill(skill, "ultimaSkill2");
-        }
-        else if (weapon.series === "ccw" && weapon.skill2.icon.includes("blank")) {
-            skill = document.createElement("button");
-            skill = addSelectableWeaponSkill(skill, "ccwSkill2");
-        }
-        else {
-            skill = document.createElement("img");
-            skill.alt = weapon.skill2.name;
-            setWeaponSkillTooltip(skill, weapon.skill2.name);
-            skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill2.icon}.webp`;
-        }
-        skills.appendChild(skill);
-        if (!["ultima", "draconic", "draconicprovenance"].includes(weapon.series)) addWeaponSkillCalcData(weapon.skill2, button.id);
-    }
-    if (weapon.skill3.name) {
-        let skill;
-        if (weapon.series === "dark opus") {
-            skill = document.createElement("button");
-            skill = addSelectableWeaponSkill(skill, "opusSkill3");
-            skill.dataset.element = weapon.element;
-        }
-        else if (weapon.series === "draconic" || weapon.series === "draconicprovenance") {
-            skill = document.createElement("button");
-            skill = addSelectableWeaponSkill(skill, "draconicSkill3");
-            skill.dataset.element = weapon.element;
-        }
-        else if (weapon.series === "ultima") {
-            skill = document.createElement("button");
-            skill = addSelectableWeaponSkill(skill, "ultimaSkill3");
-        }
-        else if (weapon.series === "destroyer") {
-            skill = document.createElement("button");
-            skill = addSelectableWeaponSkill(skill, "destroyerSkill3");
-        }
-        else {
-            skill = document.createElement("img");
-            skill.alt = weapon.skill3.name;
-            setWeaponSkillTooltip(skill, weapon.skill3.name);
-            skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill3.icon}.webp`;
-        }
-        skills.appendChild(skill);
-        if (!["ultima", "draconic", "draconicprovenance"].includes(weapon.series)) addWeaponSkillCalcData(weapon.skill3, button.id);
-    }
-    if (weapon.skill4.name) {
-        let skill = document.createElement("img");
-        skill.alt = weapon.skill4.name;
-        setWeaponSkillTooltip(skill, weapon.skill4.name);
-        skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${weapon.skill4.icon}.webp`;
-        skills.appendChild(skill);
-        addWeaponSkillCalcData(weapon.skill4, button.id);
+        // Ultima and Draconic selections are calculated by renderGridStats from the chosen option.
+        if (!optionSet || !calculatedSelectableSeries.includes(weapon.series)) addWeaponSkillCalcData(resolved, button.id);
     }
     skills.querySelectorAll(".weapon-skill").forEach(s => {
         if (savedBackgrounds[s.id]) s.style.backgroundImage = savedBackgrounds[s.id];
@@ -1663,7 +1569,7 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
                 case "weapons": uncap = uncapButton.dataset.toggled === "true" ? weapons[id].maxUncap : 0; break;
                 case "summons": uncap = uncapButton.dataset.toggled === "true" ? summons[id].maxUncap : 0; break;
             }
-            if (button.id == "s-main") Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0].querySelector(".uncap").dataset.toggled = uncapButton.dataset.toggled;
+            if (button.id == "s-main") otherMainSummon(button).querySelector(".uncap").dataset.toggled = uncapButton.dataset.toggled;
             setButtonBackground(button, selectedOption, optionSet, uncap, id);
             teamData[button.id + "Uncap"] = uncap;
             if (optionSet == "weapons") {
@@ -1733,7 +1639,7 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
                     }
                     uncapButton.dataset.trans = li.dataset.trans;
                     uncapButton.style.backgroundImage = li.style.backgroundImage;
-                    if (button.id == "s-main") addSummonUncapButtons(Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0], id, newUncap, newTrans);
+                    if (button.id == "s-main") addSummonUncapButtons(otherMainSummon(button), id, newUncap, newTrans);
                     setButtonBackground(button, selectedOption, optionSet, li.dataset.trans, button.dataset.itemId);
                     if (optionSet == "weapons") addWeaponSkills(button, id, newUncap, true);
                     if (optionSet == "summons") addSummonAuraCalc(button.id, id, newUncap);
@@ -1755,9 +1661,7 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
 }
 
 function addSummonUncapButtons(button, id, uncap, trans) {
-    if (oldDiv = button.querySelector(".uncap-multi-button")) {
-        oldDiv.remove();
-    }
+    button.querySelector(".uncap-multi-button")?.remove();
     let maxUncap = summons[id].maxUncap;
     if (button.querySelector(".uncap")) button.querySelector(".uncap").remove();
     if (uncap == null) uncap = maxUncap;
@@ -1794,9 +1698,10 @@ function addSummonUncapButtons(button, id, uncap, trans) {
         setButtonBackground(button, null, "summons", u, id);
         if (u != 6) {
             delete teamData[button.id + "Trans"];
-            if (tr = uncapDiv.querySelector(".trans-star")) tr.dataset.trans = "";
+            const transStar = uncapDiv.querySelector(".trans-star");
+            if (transStar) transStar.dataset.trans = "";
         }
-        if (button.id == "s-main") addUncapButton(Array(...document.querySelectorAll("#s-main")).filter(e => e !== button)[0], "summons", null, Math.min(5, u), id, teamData[button.id + "Trans"]);
+        if (button.id == "s-main") addUncapButton(otherMainSummon(button), "summons", null, Math.min(5, u), id, teamData[button.id + "Trans"]);
         addSummonAuraCalc(button.id, id, u);
         scheduleGridStatsUpdate();
     }
@@ -2038,6 +1943,45 @@ function addBulletButtons(weaponID) {
 ///
 /// Export / Import
 ///
+
+// Selectable weapon skill groups: wiki text parameter, URL parameter, and the positional option keys.
+const selectableSkillGroups = [
+    { wiki: "opus", url: "opus", keys: ["opusSkill2", "opusSkill3"] },
+    { wiki: "ultima", url: "ulti", keys: ["ultimaSkill1", "ultimaSkill2", "ultimaSkill3"] },
+    { wiki: "draconic", url: "drac", keys: ["draconicSkill2", "draconicSkill3"] },
+    { wiki: "destroyer", url: "dest", keys: ["destroyerSkill3"] },
+    { wiki: "ccw", url: "ccw", keys: ["ccwSkill2"] }
+];
+// URL codes for awakenings and BF; unknown values are passed through unchanged.
+const characterAwakeningCodes = { balanced: 0, attack: 1, defense: 2, multiattack: 3 };
+const weaponAwakeningCodes = { attack: 1, defense: 2, special: 3, ca: 4, skill: 5, healing: 6, multiattack: 7 };
+const bfCodes = { atk: "73", skill: "74", ca: "75", ma: "77", dsr: "78", hp: "79", def: "80", dot: "81" };
+
+function decodeURLCode(codes, value) {
+    return Object.keys(codes).find(key => String(codes[key]) === value) ?? value;
+}
+
+function selectedSkillList(group) {
+    return group.keys.map(key => teamData[key] || "");
+}
+
+function importSelectableSkills(getValue) {
+    for (const group of selectableSkillGroups) {
+        const value = getValue(group);
+        if (!value) continue;
+        value.split(",").forEach((selection, i) => {
+            if (selection && group.keys[i]) setImportedWeaponSkill(group.keys[i], selection);
+        });
+    }
+}
+
+function clearGrid() {
+    document.querySelectorAll(".grid-input").forEach(button => {
+        gridInputContextMenu(null, button);
+    });
+    teamData = {};
+}
+
 function exportWikiText() {
     return `{{TeamSpread
 |class=${getTeamData("mc")}${teamData.mino ? `|mino=${teamData.mino}` : ""}${teamData.shield ? `|shield=${teamData.shield}` : ""}${getBulletInfo()}
@@ -2065,11 +2009,7 @@ function exportWikiText() {
 |wp9=${getWeaponInfo("wp9")}${teamData.wp10 || teamData.wp11 || teamData.wp12 ? `
 |wp10=${getWeaponInfo("wp10")}
 |wp11=${getWeaponInfo("wp11")}
-|wp12=${getWeaponInfo("wp12")}` : ""}${getOpusSkillInfo()
-        }${getUltimaSkillInfo()
-        }${getDraconicSkillInfo()
-        }${getDestroyerSkillInfo()
-        }${getCCWSkillInfo()}
+|wp12=${getWeaponInfo("wp12")}` : ""}${getSelectableSkillInfo()}
 
 |main=${getSummonInfo("s-main")}
 |support=${getSummonInfo("s-support")}
@@ -2100,63 +2040,13 @@ function exportWikiText() {
         return `|bullets=${equippedBullets.join(",")}`;
     }
 
-    function getOpusSkillInfo() {
-        let skills = [];
-        for (let i = 2; i <= 3; i++) {
-            let skill = teamData[`opusSkill${i}`];
-            if (skill) {
-                skills.push(skill);
-            }
-        }
-        if (skills.length > 0)
-            return `
-|opus=` + skills.join(',');
-        return "";
-    }
-
-    function getUltimaSkillInfo() {
-        let skills = [];
-        for (let i = 1; i <= 3; i++) {
-            let skill = teamData[`ultimaSkill${i}`];
-            if (skill) {
-                skills.push(skill);
-            }
-        }
-        if (skills.length > 0)
-            return `
-|ultima=` + skills.join(',');
-        return "";
-    }
-
-    function getDraconicSkillInfo() {
-        let skills = [];
-        for (let i = 1; i <= 3; i++) {
-            let skill = teamData[`draconicSkill${i}`];
-            if (skill) {
-                skills.push(skill);
-            }
-        }
-        if (skills.length > 0)
-            return `
-|draconic=` + skills.join(',');
-        return "";
-    }
-
-    function getDestroyerSkillInfo() {
-        if (teamData.destroyerSkill3) {
-            return `
-|destroyer=${teamData.destroyerSkill3}`;
-        }
-        else return "";
-    }
-
-
-    function getCCWSkillInfo() {
-        if (teamData.ccwSkill2) {
-            return `
-|ccw=${teamData.ccwSkill2}`;
-        }
-        else return "";
+    // Positions are kept so that a later skill still imports into its own slot.
+    function getSelectableSkillInfo() {
+        return selectableSkillGroups.map(group => {
+            const skills = selectedSkillList(group);
+            while (skills.length && !skills.at(-1)) skills.pop();
+            return skills.length ? `\n|${group.wiki}=${skills.join(",")}` : "";
+        }).join("");
     }
 
     function getWeaponInfo(weaponSlot) {
@@ -2208,11 +2098,7 @@ function importWikiTextV2(inputData) {
         importDataV1(inputData);
         return;
     }
-    //clear existing data
-    document.querySelectorAll(".grid-input").forEach(button => {
-        gridInputContextMenu(null, button);
-    });
-    teamData = {};
+    clearGrid();
     //strip input data into param
     let data = {};
     let temp = inputData.replace("{{TeamSpread", "").replace("}}", "").replaceAll("\n", "").replace("}}", "").split("|").filter(r => r != "");
@@ -2246,26 +2132,15 @@ function importWikiTextV2(inputData) {
         let value = data[key];
         setGridData(key, value, { uncap: data[`u${i}`], awk: data[`awk${i}`], trans: data[`u${i}`], bf: data[`bf${i}`], wikiWeapon: true });
     }
-    //selectable weapon skills
-    if (data.opus) setImportedWeaponSkill("opusSkill2", data.opus.split(",")[0]);
-    if (data.opus) setImportedWeaponSkill("opusSkill3", data.opus.split(",")[1]);
-    if (data.ultima) setImportedWeaponSkill("ultimaSkill1", data.ultima.split(",")[0]);
-    if (data.ultima) setImportedWeaponSkill("ultimaSkill2", data.ultima.split(",")[1]);
-    if (data.ultima) setImportedWeaponSkill("ultimaSkill3", data.ultima.split(",")[2]);
-    if (data.draconic) setImportedWeaponSkill("draconicSkill2", data.draconic.split(",")[0]);
-    if (data.draconic) setImportedWeaponSkill("draconicSkill3", data.draconic.split(",")[1]);
-    if (data.destroyer) setImportedWeaponSkill("destroyerSkill3", data.destroyer);
-    if (data.ccw) setImportedWeaponSkill("ccwSkill2", data.ccw);
+    importSelectableSkills(group => data[group.wiki]);
     if (data.class == "Soldier" && data.bullets) {
-        bullets = data.bullets.split(",");
-        for (let i = 0; i < bullets.length; i++) {
-            if (bullets[i] == "") continue;
-            setGridData(`bullet${i + 1}`, bullets[i]);
-        }
+        data.bullets.split(",").forEach((bullet, i) => {
+            if (bullet) setGridData(`bullet${i + 1}`, bullet);
+        });
     }
     //summons
-    if (data.main) setGridData("s-main", data.main, { uncap: summons[`umain`] });
-    if (data.support) setGridData("s-support", data.support, { uncap: summons[`usupport`] });
+    if (data.main) setGridData("s-main", data.main, { uncap: data.umain });
+    if (data.support) setGridData("s-support", data.support, { uncap: data.usupport });
     for (let i = 1; i <= 4; i++) {
         let key = `s${i}`;
         if (!data[key]) continue;
@@ -2326,7 +2201,7 @@ function exportURL() {
     let char = [], weap = [], summ = [], mc = [], wskill = [];
     //characters
     for (let i = 1; i <= 8; i++) {
-        key = `char${i}`;
+        const key = `char${i}`;
         if (teamData[key]) {
             let id = characterIDs[teamData[key]], style = id.toString().slice(-1);
             if (style > 1) {
@@ -2337,13 +2212,7 @@ function exportURL() {
             if (teamData[`${key}Trans`]) char.push(`.${teamData[`${key}Trans`]}`);
             else if (teamData[`${key}Uncap`] > 4) char.push(`.${teamData[`${key}Uncap`]}`);
             if (teamData[`${key}Awk`]) {
-                let awk = teamData[`${key}Awk`];
-                switch (awk) {
-                    case "balanced": awk = 0; break;
-                    case "attack": awk = 1; break;
-                    case "defense": awk = 2; break;
-                    case "multiattack": awk = 3; break;
-                }
+                const awk = characterAwakeningCodes[teamData[`${key}Awk`]];
                 if (awk > 0) char.push(`$${awk}`);
             }
             if (style != 0) char.push(`%${style}`);
@@ -2359,33 +2228,10 @@ function exportURL() {
             weap.push(decimalToBase62(id));
             if (teamData[`${key}Trans`] && teamData[`${key}Trans`] != "t5") weap.push(`.${teamData[`${key}Trans`]}`);
             else if (teamData[`${key}Uncap`] !== weapons[weaponIDs[teamData[key]]].maxUncap) weap.push(`.${teamData[`${key}Uncap`]}`);
-            if (teamData[`${key}Awk`]) {
-                let awk = teamData[`${key}Awk`];
-                switch (awk) {
-                    case "attack": awk = 1; break;
-                    case "defense": awk = 2; break;
-                    case "special": awk = 3; break;
-                    case "ca": awk = 4; break;
-                    case "skill": awk = 5; break;
-                    case "healing": awk = 6; break;
-                    case "multiattack": awk = 7; break;
-                }
-                if (awk) weap.push(`$${awk}`);
-            }
-            if (teamData[`${key}BF`]) {
-                let bf = teamData[`${key}BF`];
-                switch (bf) {
-                    case "atk": bf = "73"; break;
-                    case "skill": bf = "74"; break;
-                    case "ca": bf = "75"; break;
-                    case "ma": bf = "77"; break;
-                    case "dsr": bf = "78"; break;
-                    case "hp": bf = "79"; break;
-                    case "def": bf = "80"; break;
-                    case "dot": bf = "81"; break;
-                }
-                if (bf) weap.push(`£${bf}`);
-            }
+            const awk = teamData[`${key}Awk`];
+            if (awk) weap.push(`$${weaponAwakeningCodes[awk] ?? awk}`);
+            const bf = teamData[`${key}BF`];
+            if (bf) weap.push(`£${bfCodes[bf] ?? bf}`);
         }
         if (i < 12) weap.push(",")
     }
@@ -2423,20 +2269,9 @@ function exportURL() {
         mc.push(`&mino=${Object.values(minoOptions).find(v => v.metatags.includes(teamData.mino) || teamData.mino == v.label).metatags[0]}`);
     }
     //selectable weapon skills
-    if (teamData.ccwSkill2) {
-        wskill.push(`&ccw=${teamData.ccwSkill2}`);
-    }
-    if (teamData.opusSkill2 || teamData.opusSkill3) {
-        wskill.push(`&opus=${teamData.opusSkill2 || ""},${teamData.opusSkill3 || ""}`);
-    }
-    if (teamData.ultimaSkill1 || teamData.ultimaSkill2 || teamData.ultimaSkill3) {
-        wskill.push(`&ulti=${teamData.ultimaSkill1 || ""},${teamData.ultimaSkill2 || ""},${teamData.ultimaSkill3 || ""}`);
-    }
-    if (teamData.draconicSkill2 || teamData.draconicSkill3) {
-        wskill.push(`&drac=${teamData.draconicSkill2 || ""},${teamData.draconicSkill3 || ""}`);
-    }
-    if (teamData.destroyerSkill3) {
-        wskill.push(`&dest=${teamData.destroyerSkill3}`);
+    for (const group of selectableSkillGroups) {
+        const skills = selectedSkillList(group);
+        if (skills.some(Boolean)) wskill.push(`&${group.url}=${skills.join(",")}`);
     }
     if (Object.keys(teamData).some(k => k.includes("bullet"))) {
         let equippedBullets = [];
@@ -2454,13 +2289,9 @@ function exportURL() {
 function importURL(params) {
     if (params.size == 0) return;
 
-    //clear existing data
-    document.querySelectorAll(".grid-input").forEach(button => {
-        gridInputContextMenu(null, button);
-    });
-    teamData = {};
+    clearGrid();
 
-    const charData = params.get("c").split(",");
+    const charData = (params.get("c") ?? "").split(",");
     if (charData != "") {
         for (let i = 0; i < charData.length; i++) {
             if (charData[i] == "") continue;
@@ -2472,16 +2303,12 @@ function importURL(params) {
             let style = charData[i].match("\\%\\d");
             id = base62ToDecimal(id) * 1000 + 3000000000;
             if (style) id = id.toString().slice(0, -1) + style[0][1];
-            switch (awk) {
-                case "1": awk = "attack"; break;
-                case "2": awk = "defense"; break;
-                case "3": awk = "multiattack"; break;
-            }
+            if (awk) awk = decodeURLCode(characterAwakeningCodes, awk);
             setGridData(`char${i + 1}`, characters[id].pageName, { uncap: uncap, awk: awk, trans: uncap });
         }
     }
 
-    const weapData = params.get("w").split(",");
+    const weapData = (params.get("w") ?? "").split(",");
     if (weapData != "") {
         for (let i = 0; i < weapData.length; i++) {
             let weap, awk, id, uncap, bf;
@@ -2490,39 +2317,20 @@ function importURL(params) {
             [weap, awk] = weap.split("$");
             [id, uncap] = weap.split(".");
             id = base62ToDecimal(id) * 100 + 1000000000;
-            switch (awk) {
-                case "1": awk = "attack"; break;
-                case "2": awk = "defense"; break;
-                case "3": awk = "special"; break;
-                case "4": awk = "ca"; break;
-                case "5": awk = "skill"; break;
-                case "6": awk = "healing"; break;
-                case "7": awk = "multiattack"; break;
-            }
-            switch (bf) {
-                case "73": bf = "atk"; break;
-                case "74": bf = "skill"; break;
-                case "75": bf = "ca"; break;
-                case "77": bf = "ma"; break;
-                case "78": bf = "dsr"; break;
-                case "79": bf = "hp"; break;
-                case "80": bf = "def"; break;
-                case "81": bf = "dot"; break;
-            }
+            if (awk) awk = decodeURLCode(weaponAwakeningCodes, awk);
+            if (bf) bf = decodeURLCode(bfCodes, bf);
             setGridData(i == 0 ? `mh` : `wp${i}`, weapons[id].pageName, { uncap: uncap, awk: awk, trans: uncap, bf: bf });
         }
     }
 
-    const summData = params.get("s").split(",");
-    if (summData.length > 0) {
-        const summonSlots = ["s-main", "s1", "s2", "s3", "s4", "s-sub1", "s-sub2", "s-support"];
-        for (let i = 0; i < summData.length && i < summonSlots.length; i++) {
-            if (summData[i] == "") continue;
-            let [id, uncap] = summData[i].split(".");
-            id = base62ToDecimal(id) * 1000 + 2000000000;
+    const summData = (params.get("s") ?? "").split(",");
+    const summonSlots = ["s-main", "s1", "s2", "s3", "s4", "s-sub1", "s-sub2", "s-support"];
+    for (let i = 0; i < summData.length && i < summonSlots.length; i++) {
+        if (summData[i] == "") continue;
+        let [id, uncap] = summData[i].split(".");
+        id = base62ToDecimal(id) * 1000 + 2000000000;
 
-            setGridData(summonSlots[i], summons[id].pageName, { uncap: uncap, trans: uncap });
-        }
+        setGridData(summonSlots[i], summons[id].pageName, { uncap: uncap, trans: uncap });
     }
 
     let mcData = params.get("mc");
@@ -2543,42 +2351,11 @@ function importURL(params) {
     if (mino) setGridData("mino", mino);
 
     // Selectable weapon skills
-    const ccw = params.get("ccw");
-    if (ccw) setImportedWeaponSkill("ccwSkill2", ccw);
+    importSelectableSkills(group => params.get(group.url));
 
-    const opus = params.get("opus");
-    if (opus) {
-        const opusSkills = opus.split(",");
-        if (opusSkills[0]) setImportedWeaponSkill("opusSkill2", opusSkills[0]);
-        if (opusSkills[1]) setImportedWeaponSkill("opusSkill3", opusSkills[1]);
-    }
-
-    const ulti = params.get("ulti");
-    if (ulti) {
-        const ultimaSkills = ulti.split(",");
-        if (ultimaSkills[0]) setImportedWeaponSkill("ultimaSkill1", ultimaSkills[0]);
-        if (ultimaSkills[1]) setImportedWeaponSkill("ultimaSkill2", ultimaSkills[1]);
-        if (ultimaSkills[2]) setImportedWeaponSkill("ultimaSkill3", ultimaSkills[2]);
-    }
-
-    const draconic = params.get("drac");
-    if (draconic) {
-        const draconicSkills = draconic.split(",");
-        if (draconicSkills[0]) setImportedWeaponSkill("draconicSkill2", draconicSkills[0]);
-        if (draconicSkills[1]) setImportedWeaponSkill("draconicSkill3", draconicSkills[1]);
-    }
-
-    const dest = params.get("dest");
-    if (dest) setImportedWeaponSkill("destroyerSkill3", dest);
-
-    let bullets = params.get("bullet");
-    if (bullets) {
-        bullets = bullets.split(",");
-        for (let i = 0; i < bullets.length; i++) {
-            if (bullets[i] == "") continue;
-            setGridData(`bullet${i + 1}`, bullets[i]);
-        }
-    }
+    params.get("bullet")?.split(",").forEach((bullet, i) => {
+        if (bullet) setGridData(`bullet${i + 1}`, bullet);
+    });
 
     const quick = params.get("qs");
     if (quick) setImportedQuickSummon(quick);

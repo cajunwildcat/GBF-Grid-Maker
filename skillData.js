@@ -111,14 +111,15 @@ const weaponAwakeningData = {
     moros: { ca: awakeningStats(["weapon:sabre", "weapon:bow"], [["ca dmg cap", 20], ["ex might", 10], ["hp", 10]]) }
 };
 
-const auraPrefixesByElement = {
-    fire: ["Ironflame's", "Taboo Doomfire's", "Fire's", "Hellfire's", "Inferno's"],
-    water: ["Oceansoul's", "Taboo Allowater's", "Water's", "Tsunami's", "Hoarfrost's"],
-    earth: ["Lifetree's", "Taboo Famishgold's", "Earth's", "Mountain's", "Terra's"],
-    wind: ["Stormwyrm's", "Taboo Dreadwind's", "Wind's", "Whirlwind's", "Ventosus's"],
-    light: ["Knightcode's", "Taboo Banelight's", "Light's", "Thunder's", "Zion's"],
-    dark: ["Mistfall's", "Taboo Netherfell's", "Dark's", "Hatred's", "Oblivion's"]
-};
+// Every omega, odious and optimus aura prefix, grouped by lowercase element.
+const auraPrefixesByElement = {};
+for (const [prefix, element] of [
+    ...Object.entries(omegaMods),
+    ...Object.entries(odiousMods),
+    ...Object.entries(optimusMods).map(([prefix, { element }]) => [prefix, element])
+]) {
+    (auraPrefixesByElement[element.toLowerCase()] ??= []).push(prefix);
+}
 const gridSkillCaps = {
     //red
     "might": { cap: Number.POSITIVE_INFINITY, sortOrder: 1 },
@@ -187,7 +188,6 @@ const gridSkillCaps = {
     "na dmg cap": { cap: 20, sortOrder: 303 },
     "ca dmg": { cap: 120, sortOrder: 304 },
     "ca dmg cap": { cap: 100, sortOrder: 305 },
-    "ca dmg cap (sp)": { cap: 100, sortOrder: 306 },
     "ca dmg supp": { cap: 1000000, sortOrder: 307 },
     "cb dmg": { cap: 120, sortOrder: 308 },
     "cb dmg cap": { cap: 100, sortOrder: 309 },

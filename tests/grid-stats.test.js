@@ -583,15 +583,52 @@ test("changing a summon uncap updates its aura while the stats panel is hidden",
     assert.equal(grid.run("calcData.sSkills[0].value"), 10);
 });
 
-test("swapping party members and weapons keeps calculation data assigned to their slots", () => {
+test("swapping weapons keeps calculation data assigned to their slots", () => {
     const grid = createGrid();
     grid.run(`
-        calcData.chars = { 1: { tags: ["fire"] }, 2: { tags: ["water"] } };
         calcData.wSkills = [{ addedBy: "wp1" }, { addedBy: "wp1Awk" }];
         teamData.wp1 = "Sword";
     `);
-    grid.run('swapItems({ item: document.querySelector("#char1"), swapItem: document.querySelector("#char2") })');
-    assert.equal(grid.run('calcData.chars["1"].tags[0]'), "water");
     grid.run('swapItems({ item: document.querySelector("#wp1"), swapItem: document.querySelector("#wp2") })');
     assert.deepEqual(JSON.parse(grid.run("JSON.stringify(calcData.wSkills.map(s => s.addedBy))")), ["wp2", "wp2Awk"]);
+});
+
+test("wiki text keeps selectable weapon skill positions through export and import", () => {
+    const grid = createGrid();
+    grid.run('teamData = { opusSkill3: "Stamina", ultimaSkill1: "Will", ultimaSkill3: "Seraphic", draconicSkill2: "def" }');
+    const text = grid.run("exportWikiText()");
+    assert.match(text, /\|opus=,Stamina\n/);
+    assert.match(text, /\|ultima=Will,,Seraphic\n/);
+    assert.match(text, /\|draconic=def\n/);
+    grid.run(`
+        imported = [];
+        setImportedWeaponSkill = (key, value) => imported.push([key, value]);
+        importSelectableSkills(group => ({ opus: ",Stamina", ultima: "Will,,Seraphic" })[group.wiki]);
+    `);
+    assert.deepEqual(JSON.parse(grid.run("JSON.stringify(imported)")),
+        [["opusSkill3", "Stamina"], ["ultimaSkill1", "Will"], ["ultimaSkill3", "Seraphic"]]);
+});
+
+test("wiki imports apply main and support summon uncaps without replacing bullet data", () => {
+    const grid = createGrid();
+    grid.context.document.querySelectorAll = () => [];
+    grid.run(`
+        bullets = { 1001: { name: "Bullet" } };
+        calls = [];
+        setGridData = (key, value, options = {}) => calls.push([key, value, options.uncap]);
+        importWikiTextV2("{{TeamSpread|class=Soldier|bullets=a,,b|main=Aura|umain=3|support=Aura|usupport=4}}");
+    `);
+    assert.equal(grid.run("bullets[1001].name"), "Bullet");
+    assert.deepEqual(JSON.parse(grid.run("JSON.stringify(calls)")), [
+        ["mc", "Soldier", null], ["bullet1", "a", null], ["bullet3", "b", null],
+        ["s-main", "Aura", "3"], ["s-support", "Aura", "4"]
+    ]);
+});
+
+test("URL imports tolerate missing grid parameters", () => {
+    const grid = createGrid();
+    grid.context.document.querySelectorAll = () => [];
+    grid.context.URLSearchParams = URLSearchParams;
+    grid.run("setGridData = () => {}");
+    assert.doesNotThrow(() => grid.run('importURL(new URLSearchParams("foo=1"))'));
 });
