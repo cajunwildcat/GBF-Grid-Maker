@@ -6,13 +6,13 @@ const opusSkillOptions = {
         { label: "Chain Burst", jplabel: "デルタ", metatags: ["cb", "Δ Revelation", "delta", "chain burst"], img: "./assets/Ws_skill_chain_limit.webp" },
     ],
     skill3: [
-        { label: "Stamina", jplabel: "強壮", metatags: ["stamina", "strength", "渾身"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_whole_<boost><element>_3.webp" },
-        { label: "Enmity", jplabel: "激情", metatags: ["enmity", "zeal", "背水"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_backwater_<boost><element>_3.webp" },
-        { label: "Trium", jplabel: "闘争", metatags: ["strife", "trium", "三手"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_ta_<boost><element>_2.webp" },
+        { label: "Stamina", jplabel: "強壮", metatags: ["stamina", "strength", "渾身"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_whole_<boost><element>_3.webp" },
+        { label: "Enmity", jplabel: "激情", metatags: ["enmity", "zeal", "背水"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_backwater_<boost><element>_3.webp" },
+        { label: "Trium", jplabel: "闘争", metatags: ["strife", "trium", "三手"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_ta_<boost><element>_2.webp" },
         { label: "Progression", jplabel: "隆盛", metatags: ["progression", "prosperity", "進境"], img: "./assets/skill_item_14004.webp" },
-        { label: "Celere", jplabel: "技錬", metatags: ["celere", "temperament", "刹那"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_moment_<boost><element>.webp" },
-        { label: "Majesty", jplabel: "賦活", metatags: ["majesty", "restoration", "神威"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_god_<boost><element>_2.webp" },
-        { label: "Glory", jplabel: "謳歌", metatags: ["glory", "glorification", "英傑"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_hero_<boost><element>_3.webp" },
+        { label: "Celere", jplabel: "技錬", metatags: ["celere", "temperament", "刹那"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_moment_<boost><element>.webp" },
+        { label: "Majesty", jplabel: "賦活", metatags: ["majesty", "restoration", "神威"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_god_<boost><element>_2.webp" },
+        { label: "Glory", jplabel: "謳歌", metatags: ["glory", "glorification", "英傑"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_hero_<boost><element>_3.webp" },
         { label: "Tempation", jplabel: "誘惑", metatags: ["freyr", "temptation", "cunning temptation"], img: "./assets/skill_item_14014.webp" },
         { label: "Forbiddance", jplabel: "禁忌", metatags: ["apple", "fruit", "forbidden fruit"], img: "./assets/skill_item_14015.webp" },
         { label: "Depravity", jplabel: "邪罪", metatags: ["conduct", "wicked conduct"], img: "./assets/skill_item_14016.webp" },
@@ -31,12 +31,12 @@ const ccwSkillOptions = {
 }
 const ultimaSkillOptions = {
     skill1: [
-        { label: "Will", jplabel: "戦意", metatags: ["atk", "will", "dominion", "ウィス"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_weapon_atk_<weapon type>.webp" },
-        { label: "Strife", jplabel: "闘争", metatags: ["ma", "strife", "parity", "ビス"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_weapon_da_<weapon type>.webp" },
-        { label: "Vitality", jplabel: "生命", metatags: ["hp", "vitality", "utopia", "メンス"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_weapon_hp_<weapon type>.webp" },
-        { label: "Strength", jplabel: "強壮", metatags: ["stamina", "strength", "plenum", "プレナム"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_weapon_whole_<weapon type>.webp" },
-        { label: "Zeal", jplabel: "激情", metatags: ["enmity", "zeal", "ultio", "ウルティオ"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_weapon_backwater_<weapon type>.webp" },
-        { label: "Courage", jplabel: "勇気", metatags: ["crit", "courage", "ars", "アルス"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_weapon_tech_<weapon type>.webp" },
+        { label: "Will", jplabel: "戦意", metatags: ["atk", "will", "dominion", "ウィス"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_weapon_atk_<weapon type>.webp" },
+        { label: "Strife", jplabel: "闘争", metatags: ["ma", "strife", "parity", "ビス"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_weapon_da_<weapon type>.webp" },
+        { label: "Vitality", jplabel: "生命", metatags: ["hp", "vitality", "utopia", "メンス"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_weapon_hp_<weapon type>.webp" },
+        { label: "Strength", jplabel: "強壮", metatags: ["stamina", "strength", "plenum", "プレナム"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_weapon_whole_<weapon type>.webp" },
+        { label: "Zeal", jplabel: "激情", metatags: ["enmity", "zeal", "ultio", "ウルティオ"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_weapon_backwater_<weapon type>.webp" },
+        { label: "Courage", jplabel: "勇気", metatags: ["crit", "courage", "ars", "アルス"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_weapon_tech_<weapon type>.webp" },
     ],
     skill2: [
         { label: "Auto", jplabel: "α", metatags: ["auto", "Gauph Key α", "normal", "alpha", "aggressio", "アッグレシオ"], img: "./assets/Ws_skill_normal_limit.webp" },
@@ -64,8 +64,8 @@ const draconicSkillOptions = {
         { label: "Oblivion Teluma", jplabel: "冥烈のテルマ", metatags: ["amp", "oblivion", "magnitude"], img: "./assets/skill_item_15009.webp" },
     ],
     skill3: [
-        { label: "Optimus Teluma", jplabel: "オプティマス", metatags: ["primal", "optimus"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_god_<element>_3.webp" },
-        { label: "Omega Teluma", jplabel: "マグナ", metatags: ["magna", "omega"], img: "https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/ws_skill_god_m_<element>_3.webp" },
+        { label: "Optimus Teluma", jplabel: "オプティマス", metatags: ["primal", "optimus"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_god_<element>_3.webp" },
+        { label: "Omega Teluma", jplabel: "マグナ", metatags: ["magna", "omega"], img: "https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/ws_skill_god_m_<element>_3.webp" },
     ]
 }
 const destroyerSkillOptions = {

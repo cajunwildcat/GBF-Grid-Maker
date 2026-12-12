@@ -59,7 +59,7 @@ function findAliases(name, id, ...extraKeys) {
 
 // Start downloading item data as soon as this script runs, so it loads alongside the page's images
 // instead of after them; window.onload waits for it.
-const minDataPromise = fetch("https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/grid-maker-mins.json")
+const minDataPromise = fetch("https://cajunwildcat.github.io/The-GrandCypher/grid-maker-mins.json")
     .then(response => response.json());
 
 window.onload = async (e) => {
@@ -1420,19 +1420,19 @@ function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
     let art, type;
     switch (optionSet) {
         case 'skills':
-            backgroundUrl = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/abilities/${id}.webp`;
+            backgroundUrl = `https://cajunwildcat.github.io/The-GrandCypher/assets/abilities/${id}.webp`;
             button.querySelector("img").src = backgroundUrl;
             button.querySelector("span").textContent = jp ? selectedOption.jplabel : selectedOption.label;
             teamData[button.id] = selectedOption.label;
             return;
         case 'classes':
             let mc = djeeta ? "1" : "0";
-            backgroundUrl = `url('https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/classes/tall/${id}_${mc}.webp')`;
+            backgroundUrl = `url('https://cajunwildcat.github.io/The-GrandCypher/assets/classes/tall/${id}_${mc}.webp')`;
             break;
         case 'characters':
             art = id.slice(-1) != 0 ? 1 : uncap == 5 ? 3 : uncap == 6 || uncap.toString().includes("t") ? 4 : 1;
             type = unlimited && parseInt(button.id.replace("char", "")) >= 4 ? "square" : "tall";
-            backgroundUrl = `url('https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/characters/${type}/${id}_0${art}.webp')`;
+            backgroundUrl = `url('https://cajunwildcat.github.io/The-GrandCypher/assets/characters/${type}/${id}_0${art}.webp')`;
             break;
         case 'weapons':
             art = "";
@@ -1440,23 +1440,23 @@ function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
                 art = uncap == 6 || uncap == "t5" ? "_03" : uncap.toString().includes("t") ? "_02" : "";
             }
             type = button.parentElement.classList[0].includes("main") ? "mainhand" : "icon";
-            backgroundUrl = `url('https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/${type}/${id}${art}.webp')`;
+            backgroundUrl = `url('https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/${type}/${id}${art}.webp')`;
             break;
         case 'summons':
             art = uncap == 6 || uncap == "t5" ? "_04" : uncap.toString().includes("t") ? "_03" : uncap == 5 && !summons[id].pageName.includes("SSR") && !beastSummons.includes(parseInt(id)) || (uncap == 4 && id == 2040430000) ? "_02" : "";
             if (button.parentElement.classList[0].includes("team") || button.parentElement.classList[0] == "sub-summons") type = "icon";
             else if (button.id == "s-main") type = "party_main";
             else type = "party_sub";
-            backgroundUrl = `url('https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/summons/${type}/${id}${art}.webp')`;
+            backgroundUrl = `url('https://cajunwildcat.github.io/The-GrandCypher/assets/summons/${type}/${id}${art}.webp')`;
             break;
         case 'mino':
-            backgroundUrl = `url(https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/gear/minos/${id}.webp)`
+            backgroundUrl = `url(https://cajunwildcat.github.io/The-GrandCypher/assets/gear/minos/${id}.webp)`
             break;
         case 'shield':
-            backgroundUrl = `url(https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/gear/shields/${id}.webp)`
+            backgroundUrl = `url(https://cajunwildcat.github.io/The-GrandCypher/assets/gear/shields/${id}.webp)`
             break;
         case 'bullet':
-            backgroundUrl = `url(https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/gear/bullets/${id}.webp)`
+            backgroundUrl = `url(https://cajunwildcat.github.io/The-GrandCypher/assets/gear/bullets/${id}.webp)`
             break;
         case 'opusSkill2':
         case 'opusSkill3':
@@ -1606,7 +1606,7 @@ function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
             skill = document.createElement("img");
             skill.alt = resolved.name;
             setWeaponSkillTooltip(skill, resolved.name);
-            skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${resolved.icon}.webp`;
+            skill.src = `https://cajunwildcat.github.io/The-GrandCypher/assets/weapons/skills/${resolved.icon}.webp`;
         }
         skills.appendChild(skill);
         // Calculated selections (see calculatedSelectableSkills) are added by renderGridStats from the chosen option.
