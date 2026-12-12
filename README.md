@@ -17,7 +17,7 @@ In wiki text, transcendable weapons default to uncap 5 unless a transcendence le
 
 Middle-click a selected class, character, weapon, or summon to open its wiki page.
 
-The optional **Enforce Possible Grid** setting removes conflicting restricted weapons, character versions, and summons when enabled or when adding items. Its settings help icon summarizes the restrictions. It limits each New World Foundation weapon to one copy and each cipher beast weapon family (a base weapon such as Baihu Claw and its Regus, Pontus, and Malus versions) to one weapon, and once an MC class is selected it only offers and keeps mainhand weapons of the class's weapon types. It keeps compatible selectable weapon skills when replacing a weapon, and does not restrict the support summon. The setting is saved in the browser and is disabled by default. Weapon searches always hide the non-elemental base versions of element-changeable weapons, except Ultima weapons; existing links and wiki text that use them still load.
+The optional **Enforce Possible Grid** setting removes conflicting restricted weapons, character versions, and summons when enabled or when adding items. Its settings help icon summarizes the restrictions. It limits each New World Foundation weapon to one copy and each cipher beast weapon family (a base weapon such as Baihu Claw and its Regus, Pontus, and Malus versions) to one weapon, and once an MC class is selected it only offers and keeps mainhand weapons of the class's weapon types. It keeps compatible selectable weapon skills when replacing a weapon, and does not restrict the support summon. The setting is saved in the browser and is disabled by default. Weapon searches always hide the non-elemental base versions of element-changeable weapons, except Ultima weapons; existing links and wiki text that use them still load. Imported Ultima weapons show their element only as the mainhand or an auxiliary class's first weapon, where it sets the MC's element; elsewhere they load in their element-less version. CCW and Superlative weapons always keep their element.
 
 The MC setting switches class art between Djeeta (default) and Gran. The choice is saved in the browser.
 
@@ -43,6 +43,8 @@ Run the tests from the repository root with Node.js:
 ```sh
 node --test
 ```
+
+The browser tests drive the app in headless Chrome or Edge (set `CHROME_PATH` if it is not found; they are skipped without a browser). They read item data and images from a The-GrandCypher checkout next to this repository, or from `GRANDCYPHER_DIR`, and fall back to GitHub Pages. Known import/export gaps they find are reported as `todo` tests.
 
 # TODO:
 - Add more aliases to `aliases.js` and `weights.js`

@@ -1,0 +1,358 @@
+// Drives the grid maker in a real headless browser with real mouse and keyboard input: searching and
+// choosing items, the uncap, transcendence, awakening, BF and selectable skill controls, quick summons,
+// toggles, drag and drop, the wiki panel, settings, Copy URL and Generate Image.
+const { describe, it, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { browserSkipReason } = require("./helpers/browser.js");
+const { launchBrowser, openGridMaker } = require("./helpers/grid-page.js");
+const { differences } = require("./helpers/diff.js");
+
+describe("browser UI", { skip: browserSkipReason, timeout: 300000 }, () => {
+    let browser;
+    before(async () => { browser = await launchBrowser(); });
+    after(async () => { await browser?.close(); });
+
+    // Opens a fresh page for one test and closes it afterwards.
+    async function withPage(options, fn) {
+        if (typeof options === "function") [options, fn] = [{}, options];
+        const page = await openGridMaker(browser, options);
+        try {
+            await fn(page);
+            assert.deepEqual(await page.evaluate(() => window.__test.errors), [], "page errors");
+        } finally {
+            await page.close();
+        }
+    }
+
+    const dropdownOpen = page => page.evaluate(() => dropdown.style.display === "flex");
+    const optionLabels = page => page.evaluate(() => [...document.querySelectorAll("#optionsList li")].map(li => li.textContent));
+    const data = (page, key) => page.evaluate(key => teamData[key], key);
+    const art = (page, selector, index = 0) => page.evaluate((selector, index) =>
+        document.querySelectorAll(selector)[index].style.backgroundImage.match(/_(0\d)\.webp/)?.[1] ?? null, selector, index);
+
+    // Chooses an item for a slot by clicking it, typing a search and pressing Enter.
+    async function choose(page, selector, search, { index = 0 } = {}) {
+        await page.click(selector, { index });
+        await page.waitFor(() => dropdown.style.display === "flex");
+        await page.type(search);
+        await page.press("Enter");
+    }
+
+    // The name of a data item that matches a predicate, found in the page. predicate is source text.
+    const findName = (page, data, predicate) => page.evaluate((data, predicate) => {
+        const match = Object.values(window[data] ?? eval(data)).find(eval(predicate));
+        return match.pageName ?? match.name;
+    }, data, predicate);
+
+    it("searches by alias and fills slots in tab order with the keyboard", () => withPage(async page => {
+        await page.click("#char1");
+        assert.ok(await dropdownOpen(page), "clicking a slot opens the search");
+        assert.equal(await page.evaluate(() => document.activeElement.id), "searchInput");
+        await page.type("rat");
+        assert.ok((await optionLabels(page)).includes("Vikala"), "aliases are searched");
+        await page.press("Escape");
+        await page.type("vikala");
+        await page.press("Enter");
+        assert.equal(await data(page, "char1"), "Vikala");
+        assert.equal(await dropdownOpen(page), false);
+        assert.equal(await page.evaluate(() => document.activeElement.id), "char2", "Enter moves to the next slot");
+        assert.match(await page.evaluate(() => char1.style.backgroundImage), /characters\/tall\/\d+_01\.webp/);
+
+        // Typing on a focused slot opens its search.
+        await page.press("ArrowDown");
+        assert.ok(await dropdownOpen(page));
+        assert.equal(await page.evaluate(() => document.activeElement.id), "searchInput");
+        await page.type("zzzz-no-such-character");
+        assert.deepEqual(await optionLabels(page), []);
+        await page.press("Escape");
+        assert.equal(await page.evaluate(() => searchInput.value), "", "Escape clears the search");
+        assert.ok((await optionLabels(page)).length > 100, "Escape shows every option again");
+        await page.type("Percival");
+        const labels = await optionLabels(page);
+        await page.press("ArrowDown");
+        await page.press("Enter");
+        assert.equal(await data(page, "char2"), labels[1], "ArrowDown then Enter chooses the second option");
+    }));
+
+    it("chooses an option by clicking it, and clicking outside closes the search", () => withPage(async page => {
+        await page.click("#s1");
+        await page.type("Bahamut");
+        const label = (await optionLabels(page))[0];
+        await page.click("#optionsList li");
+        assert.equal(await data(page, "s1"), label);
+        await page.click("#mh");
+        assert.ok(await dropdownOpen(page));
+        await page.click("#help-button", { offset: { x: 0, y: -60 } });
+        assert.equal(await dropdownOpen(page), false);
+    }));
+
+    it("right-clicking a slot clears it and its controls", () => withPage(async page => {
+        const odious = await findName(page, "weapons", "w => w.series === 'odious'");
+        await choose(page, "#mh", odious);
+        assert.equal(await data(page, "mh"), odious);
+        assert.ok(await page.evaluate(() => document.querySelector("#mh .w-bf") && document.querySelector(".w-grid-main .w-skills").children.length > 0));
+        await page.click("#mh", { button: "right" });
+        assert.deepEqual(await page.evaluate(() => Object.keys(teamData).filter(key => key.startsWith("mh"))), []);
+        assert.equal(await page.evaluate(() => document.querySelector("#mh").children.length + document.querySelector(".w-grid-main .w-skills").children.length), 0);
+        assert.equal(await page.evaluate(() => mh.style.backgroundImage), "");
+    }));
+
+    it("cycles and toggles uncaps", () => withPage(async page => {
+        // A 5★ character toggles between 4★ and 5★ art.
+        const character = await findName(page, "characters", "c => c.maxUncap === 5 && c.rarity === 'SSR'");
+        await choose(page, "#char1", character);
+        assert.equal(await data(page, "char1Uncap"), 4);
+        await page.click("#char1 > .uncap");
+        assert.equal(await data(page, "char1Uncap"), 5);
+        assert.equal(await art(page, "#char1"), "03");
+        await page.click("#char1 > .uncap");
+        assert.equal(await data(page, "char1Uncap"), 4);
+
+        // A 4★ weapon cycles through its uncaps and keeps its skills in step.
+        const weapon = await findName(page, "weapons", "w => w.maxUncap === 4 && !w.minUncap && w.rarity === 'SSR' && !w.series && w.skill2?.name");
+        await choose(page, "#wp1", weapon);
+        const seen = [];
+        for (let i = 0; i < 4; i++) {
+            seen.push(await data(page, "wp1Uncap"));
+            await page.click("#wp1 > .uncap");
+        }
+        assert.deepEqual(seen, [4, 0, 3, 4]);
+
+        // Summon stars set the uncap; clicking the current star lowers it, right-click clears every star.
+        const summon = await findName(page, "summons", "s => s.maxUncap === 5 && s.rarity === 'SSR'");
+        await choose(page, "#s2", summon);
+        assert.equal(await data(page, "s2Uncap"), 5);
+        await page.click("#s2 .uncap-button", { index: 2 });
+        assert.equal(await data(page, "s2Uncap"), 3);
+        await page.click("#s2 .uncap-button", { index: 2 });
+        assert.equal(await data(page, "s2Uncap"), 2);
+        await page.click("#s2 .uncap-multi-button", { button: "right" });
+        assert.equal(await data(page, "s2Uncap"), 0);
+        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#s2 .uncap-button")].map(star => star.dataset.toggled)),
+            ["false", "false", "false", "false", "false"]);
+    }));
+
+    it("sets transcendence from the menus, and a copied link keeps it", () => withPage(async page => {
+        const summon = await findName(page, "summons", "s => s.maxUncap === 6");
+        const opus = await findName(page, "weapons", "w => w.series === 'dark opus' && /Repudiation/.test(w.pageName)");
+        const character = await findName(page, "characters", "c => c.maxUncap === 6");
+
+        await choose(page, "#s1", summon);
+        await page.click("#s1 .trans-star");
+        await page.click("#s1 #uncap-dropdown li[data-trans='t3']");
+        assert.deepEqual([await data(page, "s1Uncap"), await data(page, "s1Trans")], [6, "t3"]);
+        assert.equal(await art(page, "#s1"), "03");
+
+        await choose(page, "#wp2", opus);
+        await page.click("#wp2 > .uncap");
+        await page.click("#wp2 #uncap-dropdown li[data-trans='t2']");
+        assert.deepEqual([await data(page, "wp2Uncap"), await data(page, "wp2Trans")], [6, "t2"]);
+        assert.equal(await art(page, "#wp2"), "02");
+
+        await choose(page, "#char3", character);
+        await page.click("#char3 > .uncap");
+        await page.click("#char3 #uncap-dropdown li[data-trans='t4']");
+        assert.equal(await data(page, "char3Trans"), "t4");
+        assert.equal(await art(page, "#char3"), "04");
+
+        const before = await page.evaluate(() => __grid.snapshot());
+        await page.click("#export-url-button");
+        const url = await page.evaluate(() => window.__test.clipboard.at(-1));
+        assert.match(url, /\.t3/);
+        assert.equal(await page.evaluate(() => document.querySelector("#export-url-button").textContent), "Copied!");
+
+        const reopened = await openGridMaker(browser, { query: new URL(url).search });
+        try {
+            assert.deepEqual(differences(before, await reopened.evaluate(() => __grid.snapshot())), [], "opening the copied link");
+        } finally {
+            await reopened.close();
+        }
+    }));
+
+    it("chooses awakenings and BFs from their menus", () => withPage(async page => {
+        const character = await findName(page, "characters", "c => c.rarity === 'SSR' && c.maxUncap === 4");
+        await choose(page, "#char1", character);
+        assert.equal(await data(page, "char1Awk"), "balanced");
+        await page.click("#char1 > .c-awakening");
+        await page.click("#char1 #awakening-dropdown li[data-awk='multiattack']");
+        assert.equal(await data(page, "char1Awk"), "multiattack");
+        assert.match(await page.evaluate(() => document.querySelector("#char1 > .c-awakening").style.backgroundImage), /Awakening_multiattack/);
+
+        const grand = await findName(page, "weapons", "w => w.awakening === 'grand'");
+        await choose(page, "#wp1", grand);
+        await page.click("#wp1 > .w-awakening");
+        const choices = await page.evaluate(() => [...document.querySelectorAll("#wp1 #awakening-dropdown li")].map(li => li.dataset.awk));
+        assert.equal(choices[0], "empty");
+        assert.equal(choices.length, 3);
+        await page.click("#wp1 #awakening-dropdown li", { index: 2 });
+        assert.equal(await data(page, "wp1Awk"), choices[2]);
+
+        const odious = await findName(page, "weapons", "w => w.series === 'odious'");
+        await choose(page, "#wp2", odious);
+        await page.click("#wp2 > .w-bf");
+        assert.equal(await page.evaluate(() => document.querySelectorAll("#wp2 #bf-dropdown li").length), 8);
+        await page.click("#wp2 #bf-dropdown li[data-bf='dsr']");
+        assert.equal(await data(page, "wp2BF"), "dsr");
+
+        const world = await findName(page, "weapons", "w => w.awakening === 'moros'");
+        await choose(page, "#wp3", world);
+        assert.equal(await data(page, "wp3Awk"), "ca", "World weapons start awakened");
+        await page.click("#wp3 > .w-awakening");
+        assert.equal(await data(page, "wp3Awk"), undefined);
+    }));
+
+    it("chooses selectable weapon skills and resets them with a right-click", () => withPage(async page => {
+        const ultima = await findName(page, "weapons", "w => w.series === 'ultima' && w.element === 'fire' && w.skill3?.name");
+        await choose(page, "#mh", ultima);
+        assert.equal(await page.evaluate(() => document.querySelectorAll(".w-grid-main .weapon-skill").length), 3);
+        await page.click("#ultimaSkill1");
+        assert.deepEqual(await optionLabels(page), optionSetLabels("ultimaSkill1"), "options keep their defined order");
+        await page.click("#optionsList li", { index: 1 });
+        assert.equal(await data(page, "ultimaSkill1"), "ma");
+        assert.match(await page.evaluate(() => ultimaSkill1.style.backgroundImage), /ws_skill_weapon_da_1\.webp/);
+        await page.click("#ultimaSkill1", { button: "right" });
+        assert.equal(await data(page, "ultimaSkill1"), undefined);
+        assert.match(await page.evaluate(() => ultimaSkill1.style.backgroundImage), /Ws_skill_blank/);
+
+        function optionSetLabels(set) {
+            return { ultimaSkill1: ["Will", "Strife", "Vitality", "Strength", "Zeal", "Courage"] }[set];
+        }
+    }));
+
+    it("toggles one quick summon at a time", () => withPage(async page => {
+        await choose(page, "#s1", "Bahamut");
+        await choose(page, "#s4", "Lucifer");
+        await page.click("#s1 .quick-summon-toggle");
+        assert.equal(await data(page, "quickSummon"), "1");
+        await page.click("#s4 .quick-summon-toggle");
+        assert.equal(await data(page, "quickSummon"), "4");
+        assert.equal(await page.evaluate(() => document.querySelector("#s1 .quick-summon-toggle").dataset.toggled), "false");
+        await page.click("#s4 .quick-summon-toggle");
+        assert.equal(await data(page, "quickSummon"), undefined);
+    }));
+
+    it("mirrors the main summon between the party and the summon grid", () => withPage(async page => {
+        await choose(page, "#s-main", "Colossus Omega");
+        const images = () => page.evaluate(() => [...document.querySelectorAll("#s-main")].map(e => e.style.backgroundImage));
+        const [party, grid] = await images();
+        assert.match(party, /summons\/icon\/2040034000/);
+        assert.match(grid, /summons\/party_main\/2040034000/);
+        await page.click(".summon-grid #s-main .trans-star");
+        await page.click(".summon-grid #uncap-dropdown li[data-trans='t2']");
+        assert.match((await images())[0], /_03\.webp/, "transcendence is mirrored");
+        await page.click("#s-main", { index: 1, button: "right" });
+        assert.deepEqual(await images(), ["", ""]);
+        assert.equal(await data(page, "s-main"), undefined);
+    }));
+
+    it("swaps characters, weapons and summons by dragging", () => withPage(async page => {
+        await choose(page, "#char1", "Vikala");
+        await choose(page, "#char2", "Percival (Grand)");
+        await page.click("#char2 > .c-awakening");
+        await page.click("#char2 #awakening-dropdown li[data-awk='attack']");
+        await page.drag("#char1", "#char2");
+        await page.waitFor(() => teamData.char1 === "Percival (Grand)");
+        assert.deepEqual(await page.evaluate(() => [teamData.char1, teamData.char1Awk, teamData.char2, teamData.char2Awk]),
+            ["Percival (Grand)", "attack", "Vikala", "balanced"]);
+
+        await choose(page, "#s1", "Bahamut");
+        await page.click("#s1 .quick-summon-toggle");
+        await page.drag("#s1", "#s3");
+        await page.waitFor(() => teamData.s3 === "Bahamut");
+        assert.equal(await data(page, "quickSummon"), "3", "the quick summon follows its summon");
+    }));
+
+    it("shows the unlimited party and the extra weapon grid, and remembers the extra grid", () => withPage(async page => {
+        const visible = selector => page.evaluate(selector => document.querySelector(selector).getBoundingClientRect().width > 0, selector);
+        assert.equal(await visible("#char6"), false);
+        await page.click("#unlimited-toggle-button");
+        assert.ok(await visible("#char6"));
+        await choose(page, "#char6", "Vikala");
+        assert.match(await page.evaluate(() => exportWikiText()), /\|char6=Vikala/);
+        await page.click("#standard-toggle-button");
+        assert.equal(await visible("#char6"), false);
+        assert.doesNotMatch(await page.evaluate(() => exportWikiText()), /\|char6=/);
+
+        assert.equal(await page.evaluate(() => document.querySelector("#weapon-grid-extra").classList.contains("collapsed")), false);
+        await page.click("#collapse-extra-grid-button");
+        assert.ok(await page.evaluate(() => document.querySelector("#weapon-grid-extra").classList.contains("collapsed")));
+        await page.openApp();
+        assert.ok(await page.evaluate(() => document.querySelector("#weapon-grid-extra").classList.contains("collapsed")), "the collapsed extra grid is remembered");
+    }));
+
+    it("imports and exports wiki text from the wiki panel", () => withPage({ localStorage: { rightSideContent: "wiki" } }, async page => {
+        assert.equal(await page.evaluate(() => document.querySelector("#wiki-controls").classList.contains("hide")), false);
+        const wikitext = "{{TeamSpread\n|class=Manadiver|mino=hexa\n|char1=Vikala|uchar1=5|awkchar1=attack\n|mh=Exo Maitrah Karuna|awkmh=Attack\n|wp1=Colossus Cane Ira|u1=3\n|main=Colossus Omega|umain=t1\n|s1=Bahamut\n|quick=1\n}}";
+        await page.click("#import-export-text");
+        await page.evaluate(text => { document.querySelector("#import-export-text").value = text; }, wikitext);
+        await page.click("#import-wikitext-button");
+        assert.deepEqual(await page.evaluate(() => [teamData.mc, teamData.mino, teamData.char1, teamData.char1Uncap, teamData.char1Awk, teamData.wp1Uncap, teamData.quickSummon].map(String)),
+            ["Manadiver", "hexa", "Vikala", "5", "attack", "3", "1"]);
+        await page.click("#export-wikitext-button");
+        const exported = await page.evaluate(() => document.querySelector("#import-export-text").value);
+        assert.equal(exported, await page.evaluate(() => exportWikiText()));
+        assert.match(exported, /\|class=Manadiver\|mino=hexa/);
+        await page.click("#import-export-text");
+        await page.press("Escape");
+        assert.equal(await page.evaluate(() => document.querySelector("#import-export-text").value), "");
+    }));
+
+    it("changes settings in the settings popup and remembers them", () => withPage(async page => {
+        await choose(page, "#mc", "Fighter");
+        assert.match(await page.evaluate(() => mc.style.backgroundImage), /_1\.webp/);
+        await page.click("#help-button");
+        assert.ok(await page.evaluate(() => !!document.querySelector("#help-popup")));
+        await page.evaluate(() => {
+            const select = document.querySelector("#mc-gender-select");
+            select.value = "gran";
+            select.dispatchEvent(new Event("change"));
+            const side = document.querySelector("#right-side-select");
+            side.value = "stats";
+            side.dispatchEvent(new Event("change"));
+        });
+        assert.match(await page.evaluate(() => mc.style.backgroundImage), /_0\.webp/, "switching to Gran changes the class art");
+        assert.equal(await page.evaluate(() => document.querySelector("#grid-stats").classList.contains("hide")), false);
+        await page.press("Escape");
+        assert.equal(await page.evaluate(() => !!document.querySelector("#help-popup")), false, "Escape closes the popup");
+
+        await page.openApp();
+        assert.deepEqual(await page.evaluate(() => [djeeta, rightSideContent]), [false, "stats"]);
+    }));
+
+    it("opens an item's wiki page with a middle click", () => withPage(async page => {
+        await choose(page, "#char1", "Vikala");
+        await page.click("#char1", { button: "middle" });
+        assert.deepEqual(await page.evaluate(() => window.__test.opened), ["https://gbf.wiki/Vikala"]);
+    }));
+
+    it("limits searches with the filters", () => withPage(async page => {
+        await page.click("#show-filters-button");
+        await page.waitFor(() => document.getAnimations().length === 0);
+        await page.click("#characters-filters .filter-button[data-filter='water']", { modifiers: 2 });
+        await page.click("#char1");
+        // The options shown, by ID: several characters share a name.
+        const elements = await page.evaluate(() => [...new Set(filteredOptions.map(option => characters[option.metatags[0]].element.toLowerCase()))]);
+        assert.equal(await page.evaluate(() => document.querySelectorAll("#optionsList li").length), await page.evaluate(() => filteredOptions.length));
+        // Characters without an element have no filter button and are always offered.
+        assert.deepEqual(elements.filter(element => element !== "any"), ["water"], "Ctrl+click keeps only the clicked element");
+    }));
+
+    it("generates an image of the grid with every image loaded", () => withPage(async page => {
+        await choose(page, "#char1", "Vikala");
+        await choose(page, "#mh", "Exo Maitrah Karuna");
+        await choose(page, "#s1", "Bahamut");
+        await page.click("#copy-image-button");
+        await page.waitFor(() => document.querySelector("#image-popup img")?.complete, { timeout: 60000 });
+        const popup = await page.evaluate(() => {
+            const popup = document.querySelector("#image-popup");
+            const img = popup.querySelector("img");
+            return { width: img.naturalWidth, height: img.naturalHeight, text: popup.textContent };
+        });
+        assert.ok(popup.width > 500 && popup.height > 300, `image is ${popup.width}x${popup.height}`);
+        assert.doesNotMatch(popup.text, /missing/i, "no image was left out");
+        assert.equal(await page.evaluate(() => document.querySelector(".quick-summon-toggle").style.opacity), "0", "controls are hidden for the image");
+        await page.click("#close-popup-button");
+        assert.equal(await page.evaluate(() => !!document.querySelector("#image-popup")), false);
+        assert.equal(await page.evaluate(() => document.querySelector(".quick-summon-toggle").style.opacity), "");
+    }));
+});

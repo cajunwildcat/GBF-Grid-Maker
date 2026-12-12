@@ -740,6 +740,7 @@ test("wiki imports apply main and support summon uncaps without replacing bullet
     grid.context.document.querySelectorAll = () => [];
     grid.run(`
         bullets = { 1001: { name: "Bullet" } };
+        aliases = {};
         calls = [];
         setGridData = (key, value, options = {}) => calls.push([key, value, options.uncap]);
         importWikiTextV2("{{TeamSpread|class=Soldier|bullets=a,,b|main=Aura|umain=3|support=Aura|usupport=4}}");

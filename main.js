@@ -230,7 +230,8 @@ window.onload = async (e) => {
             label: b.name,
             jplabel: b.jpname,
             metatags: metas,
-            weight: weights[b.name] ? weights[b.name] : 0
+            // The commonly used bullets have aliases; they come first, highest level first.
+            weight: weights[b.name] ?? (aliases[b.name] ? 1 + bulletLevel(id) / 100 : 0)
         });
     }
 
@@ -1360,7 +1361,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
                 delete teamData[button.querySelector(".w-awakening").id];
                 button.querySelector(".w-awakening").remove();
             }
-            if (weapons[id].awakening) addAwakeningButton(button, id, options.awk);
+            if (weapons[id].awakening) addAwakeningButton(button, id, options.awk, options.imported);
             if (button.querySelector(".w-bf")) {
                 delete teamData[button.querySelector(".w-bf").id];
                 button.querySelector(".w-bf").remove();
@@ -1373,6 +1374,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
             }
             break;
         case 'summons':
+            ({ uncap, trans: options.trans } = importedSummonUncap(uncap, options.trans, summons[id].maxUncap));
             if (button.parentElement.classList.contains("team-summon")) {
                 uncap = addUncapButton(button, optionSet, selectedOption, uncap, id, options.trans);
             }
@@ -1399,7 +1401,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
             console.error('Invalid option set');
             break;
     }
-    setButtonBackground(button, selectedOption, optionSet, optionSet == "weapons" ? teamData[button.id + "Trans"] ?? uncap : uncap, id);
+    setButtonBackground(button, selectedOption, optionSet, optionSet == "weapons" || optionSet == "summons" ? teamData[button.id + "Trans"] ?? uncap : uncap, id);
     if (button.id == "s-main") Array(...document.querySelectorAll("#s-main")).filter(e => e.dataset.itemId != id).forEach(e => setButtonToItem(e, optionSet, selectedOption, uncap, options));
     if (optionSet !== "skills" && optionSet.includes("Skill")) {
         teamData[button.id] = selectedOption.metatags[0];
@@ -1813,6 +1815,19 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
     return uncap;
 }
 
+// Reads an imported summon uncap: a number or a transcendence level ("tN"). A transcendence level is only
+// taken from trans or a "tN" uncap, so a plain uncap never shows a transcendence star.
+function importedSummonUncap(uncap, trans, maxUncap) {
+    const transLevel = value => String(value ?? "").trim().toLowerCase().match(/^t(\d)$/)?.[1];
+    const level = transLevel(trans) ?? transLevel(uncap);
+    if (level != null) {
+        if (maxUncap < 6 || level === "0") return { uncap: Math.min(5, maxUncap), trans: null };
+        return { uncap: 6, trans: `t${Math.min(5, Number(level))}` };
+    }
+    const number = uncap == null || uncap === "" ? NaN : Number(uncap);
+    return { uncap: Number.isFinite(number) ? Math.min(number, maxUncap) : null, trans: null };
+}
+
 function addSummonUncapButtons(button, id, uncap, trans) {
     button.querySelector(".uncap-multi-button")?.remove();
     let maxUncap = summons[id].maxUncap;
@@ -1916,7 +1931,8 @@ function addSummonUncapButtons(button, id, uncap, trans) {
     return uncap;
 }
 
-function addAwakeningButton(button, id, iAwk) {
+// Imported World weapons keep their awakening off unless the import names one; picked ones start with it on.
+function addAwakeningButton(button, id, iAwk, imported = false) {
     if (iAwk) {
         iAwk = iAwk.toLowerCase().replaceAll(".", "");
         switch (iAwk) {
@@ -1954,7 +1970,8 @@ function addAwakeningButton(button, id, iAwk) {
             }
             scheduleGridStatsUpdate();
         }
-        awkButton.click();
+        if (!imported || (iAwk && iAwk !== "empty")) awkButton.click();
+        else awkButton.style.backgroundImage = `url(assets/Awakening_empty.webp)`;
         button.appendChild(awkButton);
         return;
     }
@@ -2073,6 +2090,20 @@ function addBFButton(button, id, iBF) {
     button.appendChild(bfButton);
 }
 
+// Only the highest level of each bullet family is worth equipping, so wiki text names a family: its first alias
+// (e.g. "iron", or "primal" for the elemental Points, which share one effect) or its name without the level.
+// Bullet IDs end in a two-digit level.
+const bulletLevel = id => Number(id) % 100;
+const bulletFamily = name => aliases[name]?.[0] ?? name.replace(/ (II|III|IV|V)$/, "");
+// The highest-level bullet of a slot's type whose family or alias is the wiki text value, or undefined.
+// Types matter: e.g. "faa0" is both a rifle and a cartridge bullet.
+function bulletFromWiki(value, type) {
+    const code = value.trim().toLowerCase();
+    const matches = Object.keys(bullets).filter(id => (!type || bullets[id].type === type)
+        && (bulletFamily(bullets[id].name).toLowerCase() === code || aliases[bullets[id].name]?.includes(code)));
+    return matches.reduce((best, id) => best === undefined || bulletLevel(id) > bulletLevel(best) ? id : best, undefined);
+}
+
 function addBulletButtons(weaponID) {
     let bullets = weapons[weaponID].bullets;
     let mh = document.querySelector(".w-grid-main");
@@ -2186,10 +2217,10 @@ function exportWikiText() {
 
     function getBulletInfo() {
         if (!Object.keys(teamData).some(k => k.includes("bullet"))) return "";
-        let equippedBullets = [];
-        for (let i = 1; i < 7; i++) {
-            if (teamData[`bullet${i}`]) equippedBullets.push(aliases[teamData[`bullet${i}`]][0]);
-        }
+        // Empty positions are kept so that later bullets import into their own slots.
+        const equippedBullets = [];
+        for (let i = 1; i < 7; i++) equippedBullets.push(teamData[`bullet${i}`] ? bulletFamily(teamData[`bullet${i}`]) : "");
+        while (equippedBullets.length && equippedBullets.at(-1) === "") equippedBullets.pop();
         return `|bullets=${equippedBullets.join(",")}`;
     }
 
@@ -2211,7 +2242,8 @@ function exportWikiText() {
         let bf = teamData[weaponSlot + "BF"];
         if (!weapon) return "";
         const weaponData = weapons[weaponIDs[weapon]];
-        if (index != "mh" && !(index == "1" && teamData.mc && auxClasses.includes(teamData.mc)) && ["ultima", "ccw"].includes(weaponData.series)) weapon = weapon.split("(")[0].trim();
+        const elementless = !showsWeaponElement(weaponSlot, teamData.mc) && elementlessWeaponId(weaponIDs[weapon]);
+        if (elementless) weapon = weapons[elementless].pageName;
         if (uncap != 6 && (uncap == weaponData.maxUncap || (weaponData.maxUncap == 6 && uncap == 5))) {
             uncap = null;
         }
@@ -2256,8 +2288,8 @@ function importWikiTextV2(inputData) {
     let data = {};
     let temp = inputData.replace("{{TeamSpread", "").replace("}}", "").replaceAll("\n", "").replace("}}", "").split("|").filter(r => r != "");
     for (let i = 0; i < temp.length; i++) {
-        let [key, value] = temp[i].split("=");
-        data[key] = value;
+        const [key, ...value] = temp[i].split("=");
+        data[key.trim()] = value.join("=").trim();
     }
 
     if (data.class) setGridData("mc", data.class);
@@ -2278,7 +2310,7 @@ function importWikiTextV2(inputData) {
         setGridData(key, value);
     }
     //weapons
-    if (data.mh) setGridData("mh", data.mh, { uncap: data.umh, awk: data.awkmh, trans: data.umh, wikiWeapon: true });
+    if (data.mh) setGridData("mh", data.mh, { uncap: data.umh, awk: data.awkmh, trans: data.umh, bf: data.bfmh, wikiWeapon: true });
     for (let i = 1; i <= 12; i++) {
         let key = `wp${i}`;
         if (!data[key]) continue;
@@ -2288,7 +2320,8 @@ function importWikiTextV2(inputData) {
     importSelectableSkills(group => data[group.wiki]);
     if (data.class == "Soldier" && data.bullets) {
         data.bullets.split(",").forEach((bullet, i) => {
-            if (bullet) setGridData(`bullet${i + 1}`, bullet);
+            const type = document.querySelector(`#bullet${i + 1}`)?.dataset?.bulletType;
+            if (bullet) setGridData(`bullet${i + 1}`, bulletFromWiki(bullet, type) ?? bullet);
         });
     }
     //summons
@@ -2324,6 +2357,31 @@ function setImportedQuickSummon(slot) {
     else console.warn(`Quick summon slot ${slot} is unavailable.`);
 }
 
+// Ultima weapons have one element-less wiki entry, "<first element version's ID>_note", for grids where any element works,
+// and element versions up to 500 above it in steps of 100 whose names start with its name.
+// CCW and Superlative weapons also have such entries but always keep their element.
+function elementlessWeaponId(id) {
+    const weapon = weapons[id];
+    if (!weapon || weapon.series !== "ultima" || String(id).includes("_note")) return null;
+    for (let base = Number(id); base >= Number(id) - 500; base -= 100) {
+        const elementless = weapons[`${base}_note`];
+        if (elementless?.series === weapon.series && weapon.pageName.startsWith(`${elementless.pageName.replace(/ \(Element\)$/, "")} `)) {
+            return `${base}_note`;
+        }
+    }
+    return null;
+}
+
+// Only the mainhand, or wp1 of an auxiliary class, needs an Ultima weapon's element (it sets the MC's element).
+const showsWeaponElement = (slot, mc) => slot === "mh" || (slot === "wp1" && auxClasses.includes(mc));
+
+// Imports put Ultima weapons in other slots in their element-less version.
+function importedWeaponOption(slot, selectedOption, mc) {
+    if (showsWeaponElement(slot, mc)) return selectedOption;
+    const elementless = elementlessWeaponId(selectedOption.metatags[0]);
+    return elementless ? optionSets.weapons.find(option => option.metatags[0] === elementless) ?? selectedOption : selectedOption;
+}
+
 function wikiWeaponUncap(selectedOption, uncap) {
     return (uncap == null || uncap === "") && weapons[selectedOption.metatags[0]].maxUncap == 6 ? 5 : uncap ?? null;
 }
@@ -2343,8 +2401,9 @@ function setGridData(key, value, options = {}) {
             alert(`There was an issue reading the value for ${key}. Please double check it is spelled and capitalized correctly.`);
             return;
         }
+        if (optionSet === "weapons") selectedOption = importedWeaponOption(key, selectedOption, options.mc ?? teamData.mc);
         const uncap = options.wikiWeapon ? wikiWeaponUncap(selectedOption, options.uncap) : options.uncap ?? null;
-        setButtonToItem(button, optionSet, selectedOption, uncap, options);
+        setButtonToItem(button, optionSet, selectedOption, uncap, { ...options, imported: true });
     } catch (e) {
         console.log(e);
     }
@@ -2467,6 +2526,8 @@ function importURL(params) {
         }
     }
 
+    // Weapons are set before the class, which decides whether wp1 shows an Ultima or CCW weapon's element.
+    const mcClass = params.get("mc") ? classes[base62ToDecimal(params.get("mc").split(",")[0])]?.name : undefined;
     const weapData = (params.get("w") ?? "").split(",");
     if (weapData != "") {
         for (let i = 0; i < weapData.length; i++) {
@@ -2478,7 +2539,7 @@ function importURL(params) {
             id = base62ToDecimal(id) * 100 + 1000000000;
             if (awk) awk = decodeURLCode(weaponAwakeningCodes, awk);
             if (bf) bf = decodeURLCode(bfCodes, bf);
-            setGridData(i == 0 ? `mh` : `wp${i}`, weapons[id].pageName, { uncap: uncap, awk: awk, trans: uncap, bf: bf });
+            setGridData(i == 0 ? `mh` : `wp${i}`, weapons[id].pageName, { uncap: uncap, awk: awk, trans: uncap, bf: bf, mc: mcClass });
         }
     }
 
