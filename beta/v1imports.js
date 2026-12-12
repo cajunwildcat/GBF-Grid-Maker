@@ -40,7 +40,9 @@ function importDataV1(data) {
         let key = `char${i}`;
         if (!team[key]) continue;
         let value = team[key];
-        setGridData(key, value, { uncap: artToUncap(team[`art${i}`]), trans: team[`trans${i}`] ? `t${team[`trans${i}`]}` : null, awk: team[`awk${i}`] });
+        // A transcended character is 6★ whatever its art; art C and D are 5★ and 6★ (B is not used).
+        const trans = team[`trans${i}`] ? `t${team[`trans${i}`].trim()}` : null;
+        setGridData(key, value, { uncap: trans ?? artToUncap(team[`art${i}`]), trans, awk: team[`awk${i}`] });
     }
     for (let i = 1; i <= 3; i++) {
         let key = `skill${i}`;
@@ -68,18 +70,21 @@ function importDataV1(data) {
     if (weapons.destroyer) setGridData("destroyerSkill3", weapons.destroyer, true);
     if (weapons.ccw) setGridData("ccwSkill2", weapons.ccw, true);
 
-    if (summons.main) setGridData("s-main", summons.main, { uncap: summons[`umain`] });
+    // Old wiki text may give summon uncaps as words (mlb, flb, ulb, transN).
+    const summonUncap = uncap => ({ mlb: 3, flb: 4, ulb: 5 })[String(uncap ?? "").trim().toLowerCase()]
+        ?? (String(uncap ?? "").trim().toLowerCase().replace(/^trans(\d)$/, "t$1") || undefined);
+    if (summons.main) setGridData("s-main", summons.main, { uncap: summonUncap(summons[`umain`]) });
     for (let i = 1; i <= 4; i++) {
         let key = `s${i}`;
         if (!summons[key]) continue;
         let value = summons[key];
-        setGridData(key, value, { uncap: summons[`u${i}`] });
+        setGridData(key, value, { uncap: summonUncap(summons[`u${i}`]) });
     }
     for (let i = 1; i <= 2; i++) {
         let key = `sub${i}`;
         if (!summons[key]) continue;
         let value = summons[key];
-        setGridData(`s-sub${i}`, value, { uncap: summons[`u${key}`] });
+        setGridData(`s-sub${i}`, value, { uncap: summonUncap(summons[`u${key}`]) });
     }
     if (summons["quick"]) setImportedQuickSummon(summons["quick"]);
 
@@ -96,13 +101,14 @@ function importDataV1(data) {
             selectedOption = optionSets[optionSet].find(option => option.metatags.includes(value.toLowerCase()));
         }
         if (!selectedOption) alert(`There was an issue reading the value for ${key}. Please double check it is spelled and capitalized correctly.`)
+        if (optionSet == "weapons" && selectedOption) selectedOption = importedWeaponOption(key, selectedOption, teamData.mc);
         const uncap = optionSet == "weapons" ? wikiWeaponUncap(selectedOption, options.uncap) : options.uncap ?? null;
-        setButtonToItem(button, optionSet, selectedOption, uncap, options);
+        setButtonToItem(button, optionSet, selectedOption, uncap, { ...options, imported: true });
     }
 }
 
 const artToUncap = (art) => {
-    switch (art) {
+    switch (art?.trim().toUpperCase()) {
         case "D": return 6;
         case "C": return 5;
         default: return 4;

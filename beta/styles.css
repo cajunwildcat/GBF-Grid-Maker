@@ -278,7 +278,8 @@ ul {
 
 .skill.name {
     font-size: 15px;
-    font-family: "Noto Serif JP", serif;
+    /* Installed fonts only: generated images cannot use web fonts. main.js shrinks long names to fit. */
+    font-family: Georgia, "Yu Mincho", YuMincho, "Hiragino Mincho ProN", "Noto Serif CJK JP", "MS PMincho", serif;
     text-overflow: ellipsis;
     text-wrap: nowrap;
     overflow: hidden;
