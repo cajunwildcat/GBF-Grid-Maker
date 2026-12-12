@@ -9,28 +9,46 @@ const unboostedMods = {
     // Sovereign (Astral weapons)
     "Heliacal": "Fire", "Verglas": "Water", "Evergreen": "Earth", "Verdant": "Wind", "Radiant": "Light", "Slaughterous": "Dark"
 };
+// Standardized event weapons (from Rocket Launcher on): skill 1 is "<size word> <element word>", an unboostable EX skill.
+const eventWeaponElements = { Blaze: "fire", Flood: "water", Grounds: "earth", Gale: "wind", Shine: "light", Shadow: "dark" };
 const vivificationMods = {
     "Iron's": "Ironflame's", "Ocean's": "Oceansoul's", "Life's": "Lifetree's",
     "Storm's": "Stormwyrm's", "Knight's": "Knightcode's", "Mist's": "Mistfall's"
 };
-function countOmegaWeapons(weapons, omegaPrefix) {
-    return weapons.filter(weapon => weapon.skills.some(skill => skill.name.startsWith(`${omegaPrefix} `))).length;
+// Skills that count weapons use the equipped grid weapons (calcData.weaps, including the extra slots), each entry
+// { slot, id, type, skills } with its active skills. countWeapons counts the weapons that satisfy predicate(weapon).
+function countWeapons(weapons, predicate) {
+    return weapons.filter(predicate).length;
 }
-function hasTripleWeapon(weapons) {
-    const counts = {};
-    return weapons.some(weapon => (counts[weapon.id] = (counts[weapon.id] ?? 0) + 1) >= 3);
-}
-function voltageValue(rate) {
-    return ({ weapons, weaponSlot }) => {
-        const source = weapons.find(weapon => weapon.slot === weaponSlot);
-        if (!source) throw new Error(`Missing weapon in slot ${weaponSlot} for Voltage calculation.`);
-        return rate * weapons.filter(weapon => weapon.type === source.type).length;
-    };
-}
-function weaponTypeCount(weapons, weaponSlot) {
+// Predicate: the weapon has an active skill starting with the prefix, e.g. "Ironflame's" or "Taboo Doomfire's".
+const hasSkillWithPrefix = prefix => weapon => weapon.skills.some(skill => skill.name.startsWith(`${prefix} `));
+// Predicate: the weapon is of the given type (compared case-insensitively).
+const isWeaponType = type => weapon => weapon.type?.toLowerCase() === type.toLowerCase();
+function sourceWeapon(weapons, weaponSlot) {
     const source = weapons.find(weapon => weapon.slot === weaponSlot);
-    if (!source) throw new Error(`Missing weapon in slot ${weaponSlot} for weapon type calculation.`);
-    return weapons.filter(weapon => weapon.type === source.type).length;
+    if (!source) throw new Error(`Missing weapon in slot ${weaponSlot} for a weapon count calculation.`);
+    return source;
+}
+// Weapons sharing the source weapon's type (Voltage, Wrath, Convergence).
+function weaponTypeCount(weapons, weaponSlot) {
+    return countWeapons(weapons, isWeaponType(sourceWeapon(weapons, weaponSlot).type));
+}
+// Resonator: any three equipped weapons share an ID.
+function hasTripleWeapon(weapons) {
+    return weapons.some(weapon => countWeapons(weapons, other => other.id === weapon.id) >= 3);
+}
+// Trituration: 23 Omega ATK (max 46 per copy, before aura boosts) per equipped Militis weapon, only as the mainhand, or as
+// the auxiliary weapon (wp1) when the MC's auxiliary class can use its type and the mainhand shares its element.
+function triturationValue({ weapons, weaponSlot, mc }) {
+    const source = sourceWeapon(weapons, weaponSlot);
+    const mainhand = weapons.find(weapon => weapon.slot === "mh");
+    const active = weaponSlot === "mh" || (weaponSlot === "wp1" && mc?.auxiliary && mc.weaponTypes.includes(source.type?.toLowerCase())
+        && mainhand?.element?.toLowerCase() === source.element?.toLowerCase());
+    return active ? Math.min(46, 23 * countWeapons(weapons, weapon => weapon.series === "militis")) : 0;
+}
+const tabooValue = rate => ({ weapons, tabooPrefix }) => rate * countWeapons(weapons, hasSkillWithPrefix(tabooPrefix));
+function voltageValue(rate) {
+    return ({ weapons, weaponSlot }) => rate * weaponTypeCount(weapons, weaponSlot);
 }
 function weaponTypeValue(rate, cap = Number.POSITIVE_INFINITY) {
     return ({ weapons, weaponSlot }) => rate * Math.min(weaponTypeCount(weapons, weaponSlot), cap);
@@ -51,6 +69,69 @@ function ultimaFirstSkill(exMight, hp, extra = {}, extraFn) {
     });
     return result;
 }
+// Seraphic first skills amplify their element's allies by 10% (SR), 20% (II) and 23% (III); only the highest elem amp applies.
+function seraphicBlessings(names) {
+    const result = {};
+    for (const name of names) {
+        for (const [suffix, value] of [["", 10], [" II", 20], [" III", 23]]) {
+            result[name + suffix] = [{ value, statName: "elem dmg amp", affects: "<element>", mutualHighest: "elem amp" }];
+        }
+    }
+    return result;
+}
+// Dark Opus Revelation tiers: the mutual-highest damage-type cap plus extra [statName, upgrade 1, upgrade 2] stats.
+function opusRevelation(selection, capStat, capValue, extras) {
+    const cap = { value: capValue, statName: capStat, affects: "all", mutualHighest: capStat };
+    const tier = i => [cap, ...extras.map(([statName, ...values]) => ({ value: values[i], statName, affects: "all" }))];
+    return { [`2:${selection}`]: [cap], [`2:${selection}:1`]: tier(0), [`2:${selection}:2`]: tier(1) };
+}
+// "passive a echo" bonus DMG: Deathstrike, Fourth Pursuit and Deceitful Fallacy are mutually exclusive and only the highest
+// applies. All Deathstrike copies add together and compete as one source, as do all Fourth Pursuit copies.
+const deathstrikeBonusDmg = { mutualHighest: "passive a echo", mutualHighestGroup: "deathstrike" };
+const pursuitBonusDmg = { mutualHighest: "passive a echo", mutualHighestGroup: "fourth pursuit" };
+// Sephira weapon skills, named after their element. Soul (HP) and Tek (crit rate) apply only in Arcarum. Maxi grants
+// 20 Arcarum DMG cap, which copies of the same element do not stack, and from SL20 also 5 DMG cap everywhere.
+// Militis weapons' Sephira Manus <Latin element> grants 6 DA and TA, or 60 in Arcarum. Sephira Salire grants 3 N.A. DMG cap
+// and enmity (coefficient 15); in Arcarum, 10 N.A. DMG cap, enmity (coefficient 40) and 40 HP DMG (as Bloodshed).
+function sephiraSkills() {
+    const inArcarum = value => ({ arcarum }) => arcarum ? value : 0;
+    const latinNames = { Fire: "Ignis", Water: "Aquae", Earth: "Terra", Wind: "Ventus", Light: "Lux", Dark: "Tenebris" };
+    const result = {};
+    for (const element of ["Fire", "Water", "Earth", "Wind", "Light", "Dark"]) {
+        const affects = `element:${element.toLowerCase()}`;
+        const arcarumCap = { value: inArcarum(20), statName: "dmg cap (arc)", affects, mutualHighest: "sephira maxi" };
+        result[`Sephira Maxi-${element}`] = { 10: [arcarumCap], 15: [arcarumCap], 20: [arcarumCap, { value: 5, statName: "dmg cap", affects }] };
+        result[`Sephira ${element}soul`] = { 10: [{ value: inArcarum(15), statName: "hp", affects }], 15: [{ value: inArcarum(18), statName: "hp", affects }] };
+        result[`Sephira Manus ${latinNames[element]}`] = ["da", "ta"].map(statName => ({ value: ({ arcarum }) => arcarum ? 60 : 6, statName, affects }));
+        result[`Sephira Salire ${latinNames[element]}`] = [
+            { value: ({ arcarum }) => arcarum ? 10 : 3, statName: "na dmg cap", affects },
+            { value: ({ hp, arcarum }) => EnmityFormula(hp, arcarum ? 40 : 15), statName: "enmity", affects },
+            { value: inArcarum(40), statName: "hp dmg", affects }
+        ];
+        result[`Sephira ${element}-Tek`] = { 10: [{ value: inArcarum(20), statName: "crit", affects }], 15: [{ value: inArcarum(30), statName: "crit", affects }] };
+    }
+    return result;
+}
+// New World Foundation first skills are massive EX Might for the weapon's element. They upgrade at SL15 (4★) instead of having
+// an upgraded name: before that they apply only as the mainhand. Their secondary effects are not added yet, except
+// Emperor-Judgement's Awakening (Melody of Judgement), which also grants 30 earth DMG reduction.
+function newWorldFirstSkills(names) {
+    const stats = (name, value, mainhandOnly) => [
+        { value, statName: "ex might", affects: "<element>" },
+        ...(name === "Emperor-Judgement's Awakening" ? [{ value: 30, statName: "earth reduction", affects: "<element>" }] : [])
+    ].map(stat => mainhandOnly ? { ...stat, requiresWeaponSlot: "mh" } : stat);
+    return Object.fromEntries(names.map(name => [name, { 10: stats(name, 18, true), 15: stats(name, 23), 20: stats(name, 25.5) }]));
+}
+// Divine Ruination/Honing/Fathoms: 40 EX Might and 7 DMG cap plus their own stats, all requiring a 280% elemental aura.
+function opusDivineSkill(extras) {
+    return [["ex might", 40], ["dmg cap", 7], ...extras].map(([statName, value]) => ({ value, statName, affects: "all", requiresAura: true }));
+}
+// Boostable Dark Opus third skills by selection tag: [skill family, size]. Renunciation weapons get the Omega
+// version (big: "<omega prefix> <family> III", medium: "... II") and Repudiation weapons the Optimus one.
+const opusBoostableSkills = {
+    stamina: ["Stamina", "big"], enmity: ["Enmity", "big"], progression: ["Progression", "big"], glory: ["Glory", "big"],
+    strife: ["Trium", "medium"], celere: ["Celere", "medium"], majesty: ["Majesty", "medium"]
+};
 function mikillLas(multiattackPenalty) {
     return [
         { value: 100000, statName: "dmg supp", affects: "all", requiresWeaponSlot: "mh" },
@@ -137,7 +218,6 @@ const gridSkillCaps = {
     "odious enmity": { cap: 800, sortOrder: 9 },
     "ex might": { cap: Number.POSITIVE_INFINITY, sortOrder: 10 },
     "ex might (sp)": { cap: 80, sortOrder: 11 },
-    "ex enmity": { cap: 800, sortOrder: 12 },
     "ele atk (prog)": { cap: 75, sortOrder: 13 },
     "da": { cap: 75, sortOrder: 14 },
     "ta": { cap: 75, sortOrder: 15 },
@@ -175,6 +255,7 @@ const gridSkillCaps = {
     "hp cut": { cap: 70, sortOrder: 102 },
     "hp dmg": { cap: 40, sortOrder: 103 },
     "heal cap": { cap: 100, sortOrder: 104 },
+    "turn dmg": { cap: Number.POSITIVE_INFINITY, sortOrder: 105 },
     //blue
     "def": { cap: 400, sortOrder: 201 },
     "hit to def": { cap: Number.POSITIVE_INFINITY, sortOrder: 202 },
@@ -193,6 +274,7 @@ const gridSkillCaps = {
     "ca dmg": { cap: 120, sortOrder: 304 },
     "ca dmg cap": { cap: 100, sortOrder: 305 },
     "ca dmg supp": { cap: 1000000, sortOrder: 307 },
+    "ca dmg supp (sp)": { cap: Number.POSITIVE_INFINITY, sortOrder: 307.5 },
     "cb dmg": { cap: 120, sortOrder: 308 },
     "cb dmg cap": { cap: 100, sortOrder: 309 },
     "elem dmg amp": { cap: Number.POSITIVE_INFINITY, sortOrder: 310},
@@ -201,17 +283,23 @@ const gridSkillCaps = {
     "odious dmg amp": { cap: 20, sortOrder: 310 },
     "cb dmg amp": { cap: 200, sortOrder: 311 },
     "fc dmg amp": { cap: 200, sortOrder: 312 },
+    "fc dmg cap": { cap: Number.POSITIVE_INFINITY, sortOrder: 312.5 },
     "crit amp": { cap: 20, sortOrder: 313 },
     "skill dmg cap": { cap: 100, sortOrder: 314 },
     "skill dmg": { cap: Number.POSITIVE_INFINITY, sortOrder: 314 },
     "skill dmg supp": { cap: 200000, sortOrder: 315 },
+    // "skill hit rate": { cap: Number.POSITIVE_INFINITY, sortOrder: 315.25 },
+    "skill dmg supp (sp)": { cap: Number.POSITIVE_INFINITY, sortOrder: 315.5 },
     "dmg supp": { cap: 100000, sortOrder: 316 },
     "na dmg supp": { cap: 100000, sortOrder: 317 },
+    "na dmg supp (sp)": { cap: Number.POSITIVE_INFINITY, sortOrder: 317.5 },
     "charge gain": { cap: 50, sortOrder: 318 },
     "na dmg amp": { cap: 30, sortOrder: 319 },
     "na dmg amp (sp)": { cap: 20, sortOrder: 320 },
+    "ca dmg amp": { cap: 30, sortOrder: 320.5 },
     "ca dmg amp (sp)": { cap: 20, sortOrder: 321 },
     "ca dmg cap (sp)": { cap: 60, sortOrder: 322 },
+    "skill dmg amp": { cap: 30, sortOrder: 322.5 },
     "skill dmg amp (sp)": { cap: 20, sortOrder: 323 },
     "def ignore": { cap: 30, sortOrder: 324 },
     "dmg cap (arc)": { cap: 20, sortOrder: 325 },
@@ -394,14 +482,15 @@ const weaponSkillData = {
     },
 
 
+    // Deathstrike bonus DMG adds up across copies before competing with other passive A echoes (see deathstrikeBonusDmg).
     "deathstrike": {
         "medium": {
-            10: [{ value: 2.35, statName: "bonus dmg", affects: "<element>" }],
-            15: [{ value: 3, statName: "bonus dmg", affects: "<element>" }]
+            10: [{ value: 2.35, statName: "bonus dmg", affects: "<element>", ...deathstrikeBonusDmg }],
+            15: [{ value: 3, statName: "bonus dmg", affects: "<element>", ...deathstrikeBonusDmg }]
         },
         "big": {
-            10: [{ value: 3.5, statName: "bonus dmg", affects: "<element>" }],
-            15: [{ value: 4.5, statName: "bonus dmg", affects: "<element>" }]
+            10: [{ value: 3.5, statName: "bonus dmg", affects: "<element>", ...deathstrikeBonusDmg }],
+            15: [{ value: 4.5, statName: "bonus dmg", affects: "<element>", ...deathstrikeBonusDmg }]
         },
     },
 
@@ -623,9 +712,10 @@ const weaponSkillData = {
     },
 
     "insignia": {
+        // Insignia also deals 5% of max HP as damage every turn, which auras do not boost.
         "big": {
-            10: [{ value: 15, statName: "might", affects: "<element>" }],
-            15: [{ value: 18, statName: "might", affects: "<element>" }]
+            10: [{ value: 15, statName: "might", affects: "<element>" }, { value: 5, statName: "turn dmg", affects: "<element>", unboosted: true }],
+            15: [{ value: 18, statName: "might", affects: "<element>" }, { value: 5, statName: "turn dmg", affects: "<element>", unboosted: true }]
         },
     },
 
@@ -715,6 +805,17 @@ const weaponSkillData = {
             10: [{ value: 1.75, statName: "bonus dmg (ca)", affects: "<element>" }],
             15: [{ value: 2, statName: "bonus dmg (ca)", affects: "<element>" }]
         },
+    },
+
+    // Supplemental DMG on critical hits only (requiresCrit), sharing the general supplemental DMG cap.
+    "craft": {
+        "unboosted": [{ value: 20000, statName: "dmg supp", affects: "<element>", requiresCrit: true }]
+    },
+    "impulse": {
+        "unboosted": [
+            { value: 50000, statName: "dmg supp", affects: "<element>", requiresCrit: true },
+            { value: 10, statName: "dmg cap (sp)", affects: "<element>", requiresCrit: true }
+        ]
     },
 
     "pact": {
@@ -1103,14 +1204,32 @@ const weaponSkillData = {
         "1:stamina": ultimaFirstSkill([15, 20, 25], [15, 20, 25], {}, (sl) => ({ value: (i) => StaminaFormula(i.hp, "big ii", sl, 53.7), statName: "stamina" })),
         "1:enmity": ultimaFirstSkill([15, 20, 25], [10, 15, 20], {}, (sl) => ({ value: (i) => EnmityFormula(i.hp, { 10: 10, 15: 12.5, 20: 13.5 }[sl]), statName: "enmity" })),
         "1:crit": ultimaFirstSkill([15, 20, 25], [10, 15, 20], { crit: [15, 17.5, 20] }),
-        "2:auto": [{ value: 10, statName: "na dmg cap", affects: "all" }],
-        "2:skill": [{ value: 50, statName: "skill dmg cap", affects: "all" }],
-        "2:ca": [{ value: 50, statName: "ca dmg cap", affects: "all" }],
-        "2:cb": [{ value: 50, statName: "cb dmg cap", affects: "all" }],
+        "2:auto": [{ value: 10, statName: "na dmg cap", affects: "all", mutualHighest: "na dmg cap" }],
+        "2:skill": [{ value: 50, statName: "skill dmg cap", affects: "all", mutualHighest: "skill dmg cap" }],
+        "2:ca": [{ value: 50, statName: "ca dmg cap", affects: "all", mutualHighest: "ca dmg cap" }],
+        "2:cb": [{ value: 50, statName: "cb dmg cap", affects: "all", mutualHighest: "cb dmg cap" }],
         "3:cap": [{ value: 10, statName: "dmg cap", affects: "all" }],
         "3:healing": [{ value: 50, statName: "heal cap", affects: "all" }],
-        "3:seraphic": [{ value: 25, statName: "elem dmg amp", affects: "all" }],
+        "3:seraphic": [{ value: 25, statName: "elem dmg amp", affects: "all", mutualHighest: "elem amp" }],
         "3:cbgain": [{ value: 10, statName: "charge bar gain", affects: "all" }],
+    },
+
+    // Selected Dark Opus second skills (Revelations), keyed by "2:<selection>[:<upgrade>]"; they affect every ally.
+    // They upgrade at level 210 (Ruber/Albus/Ater/Pallidus) and 240 (II), adding stats to the base cap.
+    "dark opus": {
+        ...opusRevelation("auto", "na dmg cap", 10, [["da", 2.5, 5], ["ta", 2.5, 5]]),
+        // TODO: skill hit rate has no grid stat yet
+        ...opusRevelation("skill", "skill dmg cap", 50, [/* ["skill hit rate", 5, 10] */]),
+        ...opusRevelation("ca", "ca dmg cap", 50, [["ca dmg cap (sp)", 2.5, 5]]),
+        ...opusRevelation("cb", "cb dmg cap", 50, [["fc dmg cap", 10, 20]]),
+        // Unboostable third skills (Pendulum keys) affect every ally; stats marked requiresAura apply only while the
+        // weapon element's Omega, Taboo or Optimus boost is at least 280%. Boostable ones are listed in opusBoostableSkills.
+        "3:apple": [{ value: 100, statName: "ca dmg", affects: "all" }, { value: 30, statName: "ca dmg cap", affects: "all" }],
+        "3:conduct": [{ value: 5, statName: "turn dmg", affects: "all" }],
+        "3:echo": [{ value: 20, statName: "bonus dmg", affects: "all", mutualHighest: "passive a echo" }, { value: -100, statName: "charge bar gain", affects: "all" }],
+        "3:ruination": opusDivineSkill([["da", 25], ["ta", 25], ["na dmg amp (sp)", 10]]),
+        "3:honing": opusDivineSkill([["skill dmg cap (sp)", 30], ["skill dmg amp (sp)", 10]]),
+        "3:fathoms": opusDivineSkill([["cb dmg amp", 100], ["fc dmg amp", 100], ["ca dmg amp (sp)", 10]]),
     },
 
     "verity": {
@@ -1145,9 +1264,39 @@ const weaponSkillData = {
         },
     },
 
+    // Odious count skills, named "<element prefix> <skill>" (e.g. "Doomfire's Vitiation"): per weapon with a matching
+    // Taboo skill, for allies of that element. Vitiation and Execration are unboostable; Guile is boosted by the Taboo aura.
+    "vitiation": [
+        { value: tabooValue(4), statName: "ex might", affects: "<element>" },
+        { value: tabooValue(2), statName: "dmg cap (sp)", affects: "<element>" }
+    ],
+    "execration": [
+        { value: tabooValue(3), statName: "ca dmg amp", affects: "<element>" },
+        { value: tabooValue(1.5), statName: "ca dmg cap (sp)", affects: "<element>" }
+    ],
+    "guile": [{ value: tabooValue(3), statName: "skill dmg amp", affects: "<element>" }],
+
+    // Fortified <weapon group> (Militis weapons), any name: 4 DEF to every ally per equipped weapon of the source weapon's
+    // type (the group name is not used, e.g. "Fortified Blade" is on a katana), of any element, up to 20 per copy.
+    "fortified": [{ value: weaponTypeValue(4), statName: "def", affects: "all", maxValue: 20 }],
+
+    // Standardized event weapon first skills, keyed by size word (see eventWeaponElements): Armed/Clawed are big/medium
+    // EX Might and Resilient/Willed big/medium EX HP (wiki EX Might and EX Aegis tables; Big EX Aegis SL15 is unknown).
+    "event weapon": {
+        Armed: { 10: [{ value: 15, statName: "ex might", affects: "<element>" }], 15: [{ value: 18, statName: "ex might", affects: "<element>" }] },
+        Clawed: { 10: [{ value: 12, statName: "ex might", affects: "<element>" }], 15: [{ value: 14.5, statName: "ex might", affects: "<element>" }] },
+        Resilient: { 10: [{ value: 15, statName: "hp", affects: "<element>" }] },
+        Willed: { 10: [{ value: 12, statName: "hp", affects: "<element>" }], 15: [{ value: 14.5, statName: "hp", affects: "<element>" }] },
+    },
+
+    // Omega Trituration (e.g. "Knightcode's Trituration") has no tier, so it parses as small; see triturationValue.
+    "trituration": {
+        "small omega": { 10: [{ value: triturationValue, statName: "might", affects: "<element>" }] }
+    },
+
     "vivification": [
-        { value: ({ weapons, omegaPrefix }) => 2 * countOmegaWeapons(weapons, omegaPrefix), statName: "ex might", affects: "all" },
-        { value: ({ weapons, omegaPrefix }) => countOmegaWeapons(weapons, omegaPrefix), statName: "dmg cap", affects: "all" }
+        { value: ({ weapons, omegaPrefix }) => 2 * countWeapons(weapons, hasSkillWithPrefix(omegaPrefix)), statName: "ex might", affects: "all" },
+        { value: ({ weapons, omegaPrefix }) => countWeapons(weapons, hasSkillWithPrefix(omegaPrefix)), statName: "dmg cap", affects: "all" }
     ],
 
     "voltage": {
@@ -1251,6 +1400,45 @@ const weaponSkillData = {
         10: [{ value: 18, statName: "ex might", affects: "all" }, { value: 12, statName: "hp", affects: "all" }],
         15: [{ value: 23, statName: "ex might", affects: "all" }, { value: 14.5, statName: "hp", affects: "all" }]
     },
+    ...sephiraSkills(),
+    // Beast Essence: second skills of the beast weapons ("Essence of the <direction>", and Qilin Bow's Culmination of
+    // Nightfall), 5.5/7/10 DMG cap at SL10/15/20 for allies of the weapon's element.
+    ...Object.fromEntries(["Essence of the East", "Essence of the West", "Essence of the North", "Essence of the South", "Culmination of Nightfall"]
+        .map(name => [name, Object.fromEntries([[10, 5.5], [15, 7], [20, 10]].map(([sl, value]) => [sl, [{ value, statName: "dmg cap", affects: "<element>" }]]))])),
+    ...newWorldFirstSkills(["Empress-Justice's Virtue", "Lovers-Death's Demise", "Fool-Hanged Man's Perseverance", "Magician-Tower's Calamity",
+        "Hermit-Temperance's Accord", "Chariot-Star's Wish", "Strength-Devil's Seduction", "High Priestess-Moon's Bewitching",
+        "Emperor-Judgement's Awakening", "Hierophant-Sun's Blessing"]),
+    // Ancestral weapons (unboostable, SL10/SL15): first skills use the Ancestral (massive) size of their skill, second skills
+    // are Covenants. All affect allies of the weapon's element. Lu Woh's Horn's White Covenant is not added.
+    "Firestorm's Enmity": { 10: [{ value: (i) => EnmityFormula(i.hp, 15), statName: "enmity", affects: "<element>" }], 15: [{ value: (i) => EnmityFormula(i.hp, 18.75), statName: "enmity", affects: "<element>" }] },
+    "Flood's Verity": { 10: [{ value: 16, statName: "crit", affects: "<element>" }], 15: [{ value: 20, statName: "crit", affects: "<element>" }] },
+    "Landslide's Mystery": { 10: [{ value: 20, statName: "ca dmg", affects: "<element>" }], 15: [{ value: 25, statName: "ca dmg", affects: "<element>" }] },
+    "Gale's Might": { 10: [{ value: 25, statName: "might", affects: "<element>" }], 15: [{ value: 33, statName: "might", affects: "<element>" }] },
+    "Authority's Trium": {
+        10: [{ value: 10, statName: "da", affects: "<element>" }, { value: 10, statName: "ta", affects: "<element>" }],
+        15: [{ value: 14, statName: "da", affects: "<element>" }, { value: 14, statName: "ta", affects: "<element>" }]
+    },
+    "Eclipse's Stamina": {
+        10: [{ value: (i) => StaminaFormula(i.hp, "ancestral", 10, 50.4), statName: "stamina", affects: "<element>" }],
+        15: [{ value: (i) => StaminaFormula(i.hp, "ancestral", 15, 50.4), statName: "stamina", affects: "<element>" }]
+    },
+    "Vermillion Covenant": [{ value: (i) => HPScalingFormula(i.hp, 10000, 60000), statName: "dmg supp", affects: "<element>" }],
+    "Gold Covenant": [{ value: 400000, statName: "ca dmg supp", affects: "<element>" }],
+    "Emerald Covenant": [{ value: 100000, statName: "skill dmg supp", affects: "<element>" }],
+    "Black Covenant": [{ value: (i) => HPScalingFormula(i.hp, 600000, 100000), statName: "ca dmg supp", affects: "<element>" }],
+    // Critical-hit supplemental DMG (requiresCrit): Wamdus's Cnidocyte for water allies, Hollowsky Bow for bow and gun allies
+    // Standardized event weapon second skills: only as the MC's mainhand.
+    "Synchronized Artistry": [
+        { value: 20, statName: "da", affects: "all", requiresWeaponSlot: "mh", requires: ["mc"] },
+        { value: 10, statName: "ta", affects: "all", requiresWeaponSlot: "mh", requires: ["mc"] }
+    ],
+    "Technical Artistry": [{ value: 20, statName: "skill dmg", affects: "all", requiresWeaponSlot: "mh", requires: ["mc"] }],
+    "Covert Artistry": [{ value: 20, statName: "ca dmg", affects: "all", requiresWeaponSlot: "mh", requires: ["mc"] }],
+    // Memoria Azuria: big EX Might for every ally, and 10 C.A. DMG cap for allies of its element (light) as the mainhand.
+    "Bonds of Blue": { 10: [{ value: 15, statName: "ex might", affects: "all" }], 15: [{ value: 18, statName: "ex might", affects: "all" }] },
+    "Always and Forever": [{ value: 10, statName: "ca dmg cap", affects: "<element>", requiresWeaponSlot: "mh" }],
+    "Azure Covenant": [{ value: 50000, statName: "dmg supp", affects: "element:water", requiresCrit: true }],
+    "Deleterious Covenant": [{ value: 30000, statName: "dmg supp", affects: ["weapon:bow", "weapon:gun"], requiresCrit: true }],
     "Sephirath Haton": [
         { value: 8, statName: "na dmg amp", affects: "weapon:staff" }, { value: 8, statName: "na dmg amp", affects: "weapon:axe" }
     ],
@@ -1298,16 +1486,39 @@ const weaponSkillData = {
         { value: 20, statName: "ex might", affects: "all" }, { value: 10, statName: "da", affects: "all" }, { value: 5, statName: "ta", affects: "all" }, { value: 10, statName: "ca dmg", affects: "all" }, { value: 5, statName: "ca dmg cap", affects: "all" }, { value: 5, statName: "dmg cap", affects: "all" },
         { value: 20, statName: "ex might", affects: "weapon:katana" }, { value: 5, statName: "da", affects: "weapon:katana" }, { value: 5, statName: "ta", affects: "weapon:katana" }, { value: 10, statName: "ca dmg", affects: "weapon:katana" }, { value: 10, statName: "ca dmg cap", affects: "weapon:katana" }, { value: 5, statName: "dmg cap", affects: "weapon:katana" }
     ],
-    //destroyers
+    //destroyers; tier I only affects the MC, later tiers affect all allies of the weapon's element
+    "Destruction's Godblade I": [
+        { value: 25, statName: "ex might", affects: "<element>", requires: ["mc"] }, { value: 15, statName: "bonus des dmg", affects: "<element>", requires: ["mc"] }
+    ],
+    "Destruction's Godblade II": [
+        { value: 25, statName: "ex might", affects: "<element>" }, { value: 15, statName: "bonus des dmg", affects: "<element>" }
+    ],
     "Destruction's Godblade III": [
         { value: 35, statName: "ex might", affects: "<element>"}, { value: 20, statName: "bonus des dmg", affects: "<element>"}
     ],
-    "Rebirth's Godshield III": [
-        { value: 35, statName: "hp", affects: "<element>"}, { value: 10, statName: "bonus des dmg ca", affects: "<element>"}
+    "Rebirth's Godshield I": [
+        { value: 20, statName: "hp", affects: "<element>", requires: ["mc"] }, { value: 5, statName: "bonus des dmg (ca)", affects: "<element>", requires: ["mc"] }
     ],
+    "Rebirth's Godshield II": [
+        { value: 20, statName: "hp", affects: "<element>" }, { value: 5, statName: "bonus des dmg (ca)", affects: "<element>" }
+    ],
+    "Rebirth's Godshield III": [
+        { value: 30, statName: "hp", affects: "<element>"}, { value: 10, statName: "bonus des dmg (ca)", affects: "<element>"}
+    ],
+    // Selected Destroyer third skills (Godstrike/Godflair/Godheart), named "Destroyer 3:<selection>:<element>[:II]".
+    // Active only while the weapon element's Omega, Taboo or Optimus boost is at least 280%.
+    // Entries are [statName, value, mutualHighest category].
+    destroyer: {
+        auto: [["na dmg cap", 10, "na dmg cap"], ["na dmg supp (sp)", 20000]],
+        skill: [["skill dmg cap", 50, "skill dmg cap"], ["skill dmg supp (sp)", 30000]],
+        ca: [["ca dmg cap", 50, "ca dmg cap"], ["ca dmg supp (sp)", 300000]],
+        common: [["elem dmg amp", 30, "elem amp"], ["<advantage> reduction", 30]],
+    },
+    // Seraphic weapons' first skills: SR, SSR and upgraded SSR (e.g. Sword of Valorblaze) tiers.
+    ...seraphicBlessings(["Michael's Blessing", "Gabriel's Blessing", "Uriel's Blessing", "Raphael's Blessing", "Teachers' Guidance", "Debauchery's Sway"]),
     //mainhand-only Hraesvelgr skills; Geisa Ari only affects the MC
     "Geisa Ari": [
-        { value: 30, statName: "na dmg amp", affects: "all", requiresWeaponSlot: "mh", affectsSlot: 1 }
+        { value: 30, statName: "na dmg amp", affects: "all", requiresWeaponSlot: "mh", requires: ["mc"] }
     ],
     "Mikill Las": mikillLas(-100),
     "Mikill Las II": mikillLas(-50),
@@ -1320,6 +1531,24 @@ for (const name of ["Star-Sea Sovereign's Decree", "Dualblade Flash's Bond", "Da
     const weaponType = base.find(stat => stat.affects !== "all").affects;
     weaponSkillData[`${name} II`] = [...base, { value: 10, statName: "ele atk", affects: weaponType }];
 }
+
+// Beast weapons' positional first skills, named "<Optimus prefix> <First|Second|Third|Fourth> <skill>": boostable, for the
+// matching-element ally in that 1-based party position (affectsSlot), keyed by lowercase "<position> <skill>".
+weaponSkillData.positional = {
+    "first dash": {
+        // First Dash also lowers ATK by 15%, a separate modifier from the grid stats:
+        // { value: -15, statName: "atk", affects: "<element>", unboosted: true }
+        10: [{ value: 5, statName: "ta", affects: "<element>" }],
+        15: [{ value: 7, statName: "ta", affects: "<element>" }]
+    },
+    "second insignia": weaponSkillData.insignia.big,
+    // Third Spur's SL10 value is unknown.
+    "third spur": { 15: [{ value: 18, statName: "ca dmg", affects: "<element>" }] },
+    "fourth pursuit": {
+        10: [{ value: 10, statName: "bonus dmg", affects: "<element>", ...pursuitBonusDmg }, { value: -30, statName: "charge bar gain", affects: "<element>", unboosted: true }],
+        15: [{ value: 12, statName: "bonus dmg", affects: "<element>", ...pursuitBonusDmg }, { value: -30, statName: "charge bar gain", affects: "<element>", unboosted: true }]
+    },
+};
 
 const summonAuraData = {
     2040034000: {

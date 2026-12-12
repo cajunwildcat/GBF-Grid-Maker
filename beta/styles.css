@@ -52,25 +52,25 @@ ul {
         position: relative;
 
         #unlimited-toggle-button {
-            background-image: url("./assets/unlimited-off.png");
+            background-image: url("./assets/unlimited-off.webp");
             background-color: transparent;
             width: 150px;
             height: 37px;
 
             &.toggled {
-                background-image: url("./assets/unlimited-on.png");
+                background-image: url("./assets/unlimited-on.webp");
             }
         }
 
         #standard-toggle-button {
-            background-image: url("./assets/standard-off.png");
+            background-image: url("./assets/standard-off.webp");
             background-color: transparent;
             background-size: 150px 37px;
             width: 150px;
             height: 37px;
 
             &.toggled {
-                background-image: url("./assets/standard-on.png");
+                background-image: url("./assets/standard-on.webp");
             }
         }
 
@@ -142,6 +142,7 @@ ul {
     &.hide { display: none; }
     p { margin: 0 0 6px; }
     .grid-stats-turn { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .grid-stats-arcarum { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
     .grid-stats-scroll { max-height: min(790px, calc(100vh - 95px)); overflow: auto; }
     table { width: 100%; border-collapse: collapse; background: #001e28; }
     th, td { border: 1px solid #356c79; padding: 3px; text-align: right; }
@@ -215,7 +216,7 @@ ul {
     position: relative;
     width: 504px;
     padding-top: 10px;
-    background: url("./assets/team-background.png");
+    background: url("./assets/team-background.webp");
     display: grid;
     grid-template-areas: 'a b' 'c c' 'd d';
 
@@ -296,7 +297,7 @@ ul {
         position: relative;
         width: 135px;
         height: 77px;
-        background-image: url("assets/empty-weapon.png");
+        background-image: url("assets/empty-weapon.webp");
     }
 }
 
@@ -313,7 +314,7 @@ ul {
         width: 74px;
         height: 135px;
         position: relative;
-        background-image: url('assets/empty-char.jpg');
+        background-image: url('assets/empty-char.webp');
         background-size: 74px 135px;
     }
 
@@ -350,7 +351,7 @@ ul {
             }
 
             .grid-input {
-                background-image: url("assets/empty-char-s.jpg");
+                background-image: url("assets/empty-char-s.webp");
                 height: 74px;
                 background-size: 74px 74px;
             }
@@ -369,7 +370,7 @@ ul {
 }
 
 #weapon-grid {
-    background-image: url("assets/weapons-grid-background.png");
+    background-image: url("assets/weapons-grid-background.webp");
     background-size: contain;
     position: relative;
     top: -2px;
@@ -379,7 +380,7 @@ ul {
 }
 
 #weapon-grid-extra {
-    background-image: url("assets/extra-weapon-grid-background.png");
+    background-image: url("assets/extra-weapon-grid-background.webp");
     background-size: 511px;
     position: relative;
     margin-top: -5px;
@@ -430,7 +431,7 @@ ul {
 }
 
 .w-grid-main {
-    background-image: url("assets/w-main-border.png");
+    background-image: url("assets/w-main-border.webp");
     position: absolute;
     top: 15px;
     left: 7px;
@@ -443,7 +444,7 @@ ul {
         position: relative;
         top: 52px;
         left: 13.5px;
-        background-image: url('assets/empty-char.jpg');
+        background-image: url('assets/empty-char.webp');
         background-size: 110px 231px;
     }
 
@@ -464,7 +465,7 @@ ul {
         left: 18.5px;
 
         button {
-            background-image: url("./assets/empty-skill.png");
+            background-image: url("./assets/empty-skill.webp");
             width: 33px;
             height: 33px;
         }
@@ -491,7 +492,7 @@ ul {
         position: relative;
         width: 100px;
         height: 63px;
-        background-image: url("assets/empty-weapon.png");
+        background-image: url("assets/empty-weapon.webp");
         background-size: 100px 63px;
     }
 }
@@ -527,18 +528,18 @@ ul {
     width: 30px;
     height: 30px;
     background-color: transparent;
-    background-image: url("assets/Icon_Blue_Star_Full.png");
+    background-image: url("assets/Icon_Blue_Star_Full.webp");
 
     &[data-max-uncap="3"] {
-        background-image: url("assets/Icon_Yellow_Star_Full.png");
+        background-image: url("assets/Icon_Yellow_Star_Full.webp");
     }
 }
 
 .uncap-toggle[data-toggled="false"] {
-    background-image: url("assets/Icon_Blue_Star.png");
+    background-image: url("assets/Icon_Blue_Star.webp");
 
     &[data-max-uncap="3"] {
-        background-image: url("assets/Icon_Yellow_Star.png");
+        background-image: url("assets/Icon_Yellow_Star.webp");
     }
 }
 
@@ -552,31 +553,31 @@ ul {
 
     &[data-trans="t5"],
     &[data-trans="trans5"] {
-        background-image: url("assets/Icon_Transcend_Star_5.png");
+        background-image: url("assets/Icon_Transcend_Star_5.webp");
     }
 
     &[data-trans="t4"],
     &[data-trans="trans4"] {
-        background-image: url("assets/Icon_Transcend_Star_4.png");
+        background-image: url("assets/Icon_Transcend_Star_4.webp");
     }
 
     &[data-trans="t3"],
     &[data-trans="trans3"] {
-        background-image: url("assets/Icon_Transcend_Star_3.png");
+        background-image: url("assets/Icon_Transcend_Star_3.webp");
     }
 
     &[data-trans="t2"],
     &[data-trans="trans2"] {
-        background-image: url("assets/Icon_Transcend_Star_2.png");
+        background-image: url("assets/Icon_Transcend_Star_2.webp");
     }
 
     &[data-trans="t1"],
     &[data-trans="trans1"] {
-        background-image: url("assets/Icon_Transcend_Star_1.png");
+        background-image: url("assets/Icon_Transcend_Star_1.webp");
     }
 
     &[data-trans="5"] {
-        background-image: url("assets/Icon_Blue_Star_Full.png");
+        background-image: url("assets/Icon_Blue_Star_Full.webp");
     }
 
     &[data-trans="4"],
@@ -584,25 +585,25 @@ ul {
     &[data-trans="2"],
     &[data-trans="1"],
     &[data-trans="0"] {
-        background-image: url("assets/Icon_Blue_Star.png");
+        background-image: url("assets/Icon_Blue_Star.webp");
     }
 }
 
 .weapon-uncap[data-trans="0"] {
-    background-image: url("assets/Icon_Yellow_Star.png");
+    background-image: url("assets/Icon_Yellow_Star.webp");
 }
 
 .weapon-uncap[data-trans="3"] {
-    background-image: url("assets/Icon_Yellow_Star_Full.png");
+    background-image: url("assets/Icon_Yellow_Star_Full.webp");
 }
 
 .weapon-uncap[data-trans="4"][data-max-uncap="4"] {
-    background-image: url("assets/Icon_Blue_Star_Full.png");
+    background-image: url("assets/Icon_Blue_Star_Full.webp");
 }
 
 .weapon-uncap[data-trans="4"][data-max-uncap="5"],
 .weapon-uncap[data-trans="4"][data-max-uncap="6"] {
-    background-image: url("assets/Icon_Blue_Star_Half.png");
+    background-image: url("assets/Icon_Blue_Star_Half.webp");
 }
 
 .uncap-multi-button {
@@ -632,47 +633,47 @@ ul {
     }
 
     .yellow-star {
-        background-image: url('assets/Icon_Yellow_Star.png');
+        background-image: url('assets/Icon_Yellow_Star.webp');
     }
 
     .yellow-star[data-toggled="true"] {
-        background-image: url('assets/Icon_Yellow_Star_Full.png');
+        background-image: url('assets/Icon_Yellow_Star_Full.webp');
     }
 
     .blue-star {
-        background-image: url('assets/Icon_Blue_Star.png');
+        background-image: url('assets/Icon_Blue_Star.webp');
     }
 
     .blue-star[data-toggled="true"] {
-        background-image: url('assets/Icon_Blue_Star_Full.png');
+        background-image: url('assets/Icon_Blue_Star_Full.webp');
     }
 
     .trans-star {
-        background-image: url('assets/Icon_Transcend_Star_0.png');
+        background-image: url('assets/Icon_Transcend_Star_0.webp');
 
         &[data-trans="t5"],
         &[data-trans="trans5"] {
-            background-image: url("assets/Icon_Transcend_Star_5.png");
+            background-image: url("assets/Icon_Transcend_Star_5.webp");
         }
 
         &[data-trans="t4"],
         &[data-trans="trans4"] {
-            background-image: url("assets/Icon_Transcend_Star_4.png");
+            background-image: url("assets/Icon_Transcend_Star_4.webp");
         }
 
         &[data-trans="t3"],
         &[data-trans="trans3"] {
-            background-image: url("assets/Icon_Transcend_Star_3.png");
+            background-image: url("assets/Icon_Transcend_Star_3.webp");
         }
 
         &[data-trans="t2"],
         &[data-trans="trans2"] {
-            background-image: url("assets/Icon_Transcend_Star_2.png");
+            background-image: url("assets/Icon_Transcend_Star_2.webp");
         }
 
         &[data-trans="t1"],
         &[data-trans="trans1"] {
-            background-image: url("assets/Icon_Transcend_Star_1.png");
+            background-image: url("assets/Icon_Transcend_Star_1.webp");
         }
     }
 }
@@ -688,7 +689,7 @@ ul {
 
 .summon-grid {
     grid-area: b;
-    background-image: url("assets/summon-grid-background.png");
+    background-image: url("assets/summon-grid-background.webp");
     background-size: 470px 509px;
     width: 470px;
     height: 500px;
@@ -702,7 +703,7 @@ ul {
 
         >div {
             position: relative;
-            background-image: url("assets/empty-char.jpg");
+            background-image: url("assets/empty-char.webp");
             width: 137px;
             height: 245px;
             background-size: 137px 245px;
@@ -724,7 +725,7 @@ ul {
             width: 130px;
             height: 98px;
             position: relative;
-            background-image: url("assets/empty-summon.jpg");
+            background-image: url("assets/empty-summon.webp");
         }
     }
 
@@ -742,7 +743,7 @@ ul {
         }
 
         >div {
-            background-image: url("assets/empty-sub-summon.jpg");
+            background-image: url("assets/empty-sub-summon.webp");
             width: 130px;
             height: 74px;
             position: relative;
@@ -756,7 +757,7 @@ ul {
     bottom: 0;
     width: 40px;
     height: 40px;
-    background-image: url("assets/Secret_square.jpg");
+    background-image: url("assets/Secret_square.webp");
 }
 
 .w-bf {
@@ -776,7 +777,7 @@ ul {
     left: 0;
     top: 15%;
 
-    background-image: url("assets/Awakening_empty.png");
+    background-image: url("assets/Awakening_empty.webp");
     background-color: transparent;
 }
 
@@ -787,7 +788,7 @@ ul {
     left: 0;
     top: 1%;
 
-    background-image: url("assets/Awakening_empty.png");
+    background-image: url("assets/Awakening_empty.webp");
     background-color: transparent;
 
     &[data-awk="balanced"] {
@@ -796,7 +797,7 @@ ul {
 }
 
 .quick-summon-toggle {
-    background-image: url("assets/Icon_summon_quick.png");
+    background-image: url("assets/Icon_summon_quick.webp");
     opacity: 0.5;
     position: absolute;
     top: 0;
@@ -908,6 +909,10 @@ ul {
     font: bold 15px Georgia, serif;
 }
 
+.setting-help[hidden] {
+    display: none;
+}
+
 .setting-help:focus-visible {
     outline: 2px solid #eefcfd;
     outline-offset: 2px;
@@ -923,6 +928,15 @@ ul {
     box-shadow: 0 3px 8px #0009;
 }
 
+.setting-help-list {
+    margin: 0;
+    padding-left: 1.2em;
+}
+
+.setting-help-list li + li {
+    margin-top: 3px;
+}
+
 .tippy-box[data-theme~="grid"] > .tippy-arrow {
     color: #292929;
 }
@@ -931,8 +945,15 @@ ul {
     scrollbar-width: none;
 }
 
+/* Support summon while grid stats assume Arcarum; kept in place so it returns unchanged */
+#s-support.arcarum-hidden {
+    visibility: hidden;
+}
+
 .popup {
     position: fixed;
+    /* Above positioned page content such as the grid stats table's sticky header and the dropdown */
+    z-index: 100;
     left: 0;
     top: 0;
     width: 100%;
@@ -987,7 +1008,7 @@ ul {
         display: flex;
         flex-direction: column;
         gap: 10px;
-        width: 280px;
+        width: 360px;
         height: 500px;
         margin-top: auto;
         margin-bottom: auto;
@@ -1005,7 +1026,8 @@ ul {
 
         #settings-grid {
             display: grid;
-            grid-template-columns: 75% 25%;
+            grid-template-columns: 1fr auto;
+            column-gap: 1em;
             row-gap: 1em;
         }
 
