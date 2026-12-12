@@ -1037,7 +1037,7 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
     //TODO: rewrite all .grid-input items to have their default images controlled by CSS instead
     if (button.dataset.options == "skills") {
         button.querySelector("img").src = "./assets/empty-skill.webp";
-        button.querySelector("span").textContent = "";
+        setSkillName(button.querySelector("span"), "");
     }
     else if (button.dataset.options == "weapons") {
         let skills = button.parentElement.querySelector(".w-skills");
@@ -1069,7 +1069,7 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
         }
     }
     else if (button.classList.contains("weapon-skill")) {
-        button.style.backgroundImage = `url(https://gbf.wiki/thumb.php?f=ws_skill_blank.png&w=33`;
+        button.style.backgroundImage = "url(./assets/Ws_skill_blank.webp)";
         button._tippy?.destroy();
         button.title = "";
         delete button.dataset.skillEnlabel;
@@ -1351,7 +1351,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
             break;
         case 'weapons':
             uncap = addUncapButton(button, optionSet, selectedOption, uncap, id, options.trans);
-            if (parseInt(button.id.replace("wp", "")) >= 11) {
+            if (parseInt(button.id.replace("wp", "")) >= 10) {
                 if (getSetLocalStorage("extra-collapsed")) {
                     document.querySelector("#collapse-extra-grid-button").click();
                 }
@@ -1415,6 +1415,25 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
     scheduleGridStatsUpdate();
 }
 
+const skillNameFontSize = 15;
+const minSkillNameFontSize = 10;
+
+// Shrinks an MC skill name until it fits its row; names that still overflow at the minimum size end in an ellipsis.
+function setSkillName(span, name) {
+    span.textContent = name;
+    span.style.removeProperty("font-size");
+    if (!name || span.clientWidth === 0) return;
+    let size = skillNameFontSize;
+    if (span.scrollWidth > span.clientWidth) {
+        size = Math.max(minSkillNameFontSize, Math.floor(skillNameFontSize * span.clientWidth / span.scrollWidth * 2) / 2);
+        span.style.fontSize = `${size}px`;
+    }
+    while (span.scrollWidth > span.clientWidth && size > minSkillNameFontSize) {
+        size -= 0.5;
+        span.style.fontSize = `${size}px`;
+    }
+}
+
 function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
     let backgroundUrl = '';
     let art, type;
@@ -1422,7 +1441,7 @@ function setButtonBackground(button, selectedOption, optionSet, uncap, id) {
         case 'skills':
             backgroundUrl = `https://cajunwildcat.github.io/The-GrandCypher/assets/abilities/${id}.webp`;
             button.querySelector("img").src = backgroundUrl;
-            button.querySelector("span").textContent = jp ? selectedOption.jplabel : selectedOption.label;
+            setSkillName(button.querySelector("span"), jp ? selectedOption.jplabel : selectedOption.label);
             teamData[button.id] = selectedOption.label;
             return;
         case 'classes':
@@ -1627,7 +1646,7 @@ function addSelectableWeaponSkill(skill, optionSet) {
     skill.id = optionSet;
     skill.classList.add("weapon-skill");
     skill.classList.add("grid-input");
-    skill.style.backgroundImage = `url(./assets/Ws_skill_blank.webp`;
+    skill.style.backgroundImage = "url(./assets/Ws_skill_blank.webp)";
     skill.style.width = "33px";
     skill.onclick = (e) => gridInputClick(e, false);
     skill.oncontextmenu = (e) => gridInputContextMenu(e);
@@ -2511,134 +2530,116 @@ function importURL(params) {
     }
 }
 
-async function waitForGridImages(root) {
-    const backgrounds = new Map();
-    const loadedImages = new WeakMap();
-    const listeners = new Set();
-    let timer;
-    const timeout = new Promise(resolve => {
-        timer = setTimeout(() => resolve(false), 20000);
-    });
+// SnapDOM fetches every image in a capture again, gives up on each after a fixed 3 seconds and keeps
+// using "none" for any it missed. Load the grid's images here instead, with a longer limit, and give
+// SnapDOM data URLs of the original files so it never fetches them itself.
+async function loadGridImages(root, timeoutMs = 20000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const loads = new Map();
+    const data = new Map();
 
-    function waitForImage(img) {
-        return new Promise((resolve, reject) => {
-            const cleanup = () => {
-                img.removeEventListener("load", finish);
-                img.removeEventListener("error", finish);
-                listeners.delete(cleanup);
-            };
-            const finish = () => {
-                cleanup();
-                if (img.complete && img.naturalWidth > 0) resolve();
-                else reject(new Error(`Failed to load image: ${img.currentSrc || img.src}`));
-            };
-            listeners.add(cleanup);
-            img.addEventListener("load", finish);
-            img.addEventListener("error", finish);
-            if (img.complete) finish();
-        });
+    function load(url) {
+        if (!loads.has(url)) {
+            loads.set(url, fetchDataURL(url, controller.signal)
+                .then(dataURL => { data.set(url, dataURL); })
+                .catch(error => { if (!controller.signal.aborted) console.warn("Could not load grid image:", url, error); }));
+        }
+        return loads.get(url);
     }
 
     function collectImages() {
-        const images = [];
-        const urls = new Map();
+        const images = new Map();
+        const backgrounds = new Map();
         function visit(element) {
             const style = getComputedStyle(element);
             if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return;
-            if (element instanceof HTMLImageElement && (element.currentSrc || element.src)) images.push(element);
+            const src = element instanceof HTMLImageElement && (element.currentSrc || element.src);
+            if (src) images.set(element, src);
             for (const match of style.backgroundImage.matchAll(/url\(["']?(.*?)["']?\)/g)) {
-                if (!urls.has(match[1])) urls.set(match[1], []);
-                urls.get(match[1]).push(element);
+                if (!backgrounds.has(match[1])) backgrounds.set(match[1], []);
+                backgrounds.get(match[1]).push(element);
             }
             for (const child of element.children) visit(child);
         }
         visit(root);
-        return { images, urls };
+        return { images, backgrounds };
     }
 
     try {
+        let current;
+        // Collect again after loading in case the grid changed in the meantime.
         while (true) {
-            const { images, urls } = collectImages();
-            const pending = [];
-            for (const img of images) {
-                const src = img.currentSrc || img.src;
-                if (loadedImages.get(img) !== src) {
-                    pending.push(waitForImage(img).then(() => loadedImages.set(img, src)));
-                }
-            }
-            for (const url of urls.keys()) {
-                if (!backgrounds.has(url)) {
-                    const img = new Image();
-                    img.src = url;
-                    const background = { loaded: false, image: img };
-                    background.promise = waitForImage(img).then(() => { background.loaded = true; });
-                    backgrounds.set(url, background);
-                    pending.push(background.promise);
-                }
-            }
-            const timedOut = pending.length > 0 && !await Promise.race([Promise.all(pending).then(() => true), timeout]);
-            if (pending.length === 0 || timedOut) {
-                const current = collectImages();
-                const embeddedBackgrounds = new Map();
-                for (const [url, elements] of current.urls) {
-                    const background = backgrounds.get(url);
-                    if (background?.loaded && new URL(url, document.baseURI).origin === location.origin) {
-                        const canvas = document.createElement("canvas");
-                        canvas.width = background.image.naturalWidth;
-                        canvas.height = background.image.naturalHeight;
-                        canvas.getContext("2d").drawImage(background.image, 0, 0);
-                        embeddedBackgrounds.set(url, { elements, data: canvas.toDataURL() });
-                    }
-                }
-                return {
-                    timedOut,
-                    images: new Set(current.images.filter(img => loadedImages.get(img) !== (img.currentSrc || img.src))),
-                    backgrounds: new Map([...current.urls].filter(([url]) => !backgrounds.get(url)?.loaded)),
-                    embeddedBackgrounds
-                };
-            }
+            current = collectImages();
+            const urls = [...current.images.values(), ...current.backgrounds.keys()];
+            if (urls.every(url => loads.has(url))) break;
+            await Promise.all(urls.map(load));
         }
+        const missing = [...current.images.values(), ...current.backgrounds.keys()].some(url => !data.has(url));
+        return { ...current, data, missing, timedOut: controller.signal.aborted };
     } finally {
         clearTimeout(timer);
-        for (const cleanup of listeners) cleanup();
     }
+}
+
+async function fetchDataURL(url, signal) {
+    if (url.startsWith("data:")) return url;
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
 }
 
 async function captureGrid(root, imageState) {
     const changedBackgrounds = new Map();
-    if (imageState) {
-        // Avoid SnapDOM re-fetching local or timed-out backgrounds during capture.
-        const replacements = [
-            ...[...imageState.backgrounds].map(([url, elements]) => ({ url, elements, replacement: "none" })),
-            ...[...imageState.embeddedBackgrounds].map(([url, { elements, data }]) => ({ url, elements, replacement: `url("${data}")` }))
-        ];
-        for (const { url, elements, replacement } of replacements) {
-            for (const element of elements) {
-                if (!root.contains(element)) continue;
-                if (!changedBackgrounds.has(element)) {
-                    changedBackgrounds.set(element, {
-                        value: element.style.getPropertyValue("background-image"),
-                        priority: element.style.getPropertyPriority("background-image"),
-                        computed: getComputedStyle(element).backgroundImage
-                    });
-                }
-                const saved = changedBackgrounds.get(element);
-                saved.computed = saved.computed.replace(/url\(["']?(.*?)["']?\)/g, (match, imageUrl) => imageUrl === url ? replacement : match);
+    const changedImages = [];
+    for (const [url, elements] of imageState.backgrounds) {
+        // Images that could not be loaded are left out instead of SnapDOM trying them again.
+        const replacement = imageState.data.has(url) ? `url("${imageState.data.get(url)}")` : "none";
+        for (const element of elements) {
+            if (!root.contains(element)) continue;
+            if (!changedBackgrounds.has(element)) {
+                changedBackgrounds.set(element, {
+                    value: element.style.getPropertyValue("background-image"),
+                    priority: element.style.getPropertyPriority("background-image"),
+                    computed: getComputedStyle(element).backgroundImage
+                });
             }
-        }
-        for (const [element, saved] of changedBackgrounds) {
-            element.style.setProperty("background-image", saved.computed, "important");
-            saved.applied = element.style.getPropertyValue("background-image");
+            const saved = changedBackgrounds.get(element);
+            saved.computed = saved.computed.replace(/url\(["']?(.*?)["']?\)/g, (match, imageUrl) => imageUrl === url ? replacement : match);
         }
     }
+    for (const [element, saved] of changedBackgrounds) {
+        element.style.setProperty("background-image", saved.computed, "important");
+        saved.applied = element.style.getPropertyValue("background-image");
+    }
+    for (const [img, url] of imageState.images) {
+        if (!root.contains(img) || !imageState.data.has(url) || (img.currentSrc || img.src) !== url) continue;
+        changedImages.push({ img, src: img.getAttribute("src"), srcset: img.getAttribute("srcset") });
+        img.removeAttribute("srcset");
+        img.src = imageState.data.get(url);
+    }
     try {
-        return await snapdom(root, { filter: element => !imageState.images.has(element) });
+        // SnapDOM sizes images from their decoded dimensions.
+        await Promise.all(changedImages.map(({ img }) => img.decode().catch(() => { })));
+        return await snapdom(root, { filter: element => !(element instanceof HTMLImageElement && imageState.images.has(element) && !imageState.data.has(imageState.images.get(element))) });
     } finally {
         for (const [element, saved] of changedBackgrounds) {
             if (element.style.getPropertyValue("background-image") === saved.applied) {
                 if (saved.value) element.style.setProperty("background-image", saved.value, saved.priority);
                 else element.style.removeProperty("background-image");
             }
+        }
+        for (const { img, src, srcset } of changedImages) {
+            if (!img.src.startsWith("data:")) continue;
+            if (srcset !== null) img.setAttribute("srcset", srcset);
+            if (src !== null) img.setAttribute("src", src);
+            else img.removeAttribute("src");
         }
     }
 }
@@ -2652,6 +2653,7 @@ async function generateImage() {
         .c-awakening[data-awk="balanced"],
         .w-awakening[data-awk="empty"],
         .uncap-toggle[data-toggled="true"],
+        .missing-skill-warning,
         #grid-controls`;
     [...document.querySelectorAll(hideForImage)].forEach(e => {
         e.style.opacity = 0;
@@ -2668,7 +2670,11 @@ async function generateImage() {
     extraGrid.getBoundingClientRect();
     const shouldCollapse = !teamData.wp10 && !teamData.wp11 && !teamData.wp12;
     if (extraGrid.classList.contains("collapsed") !== shouldCollapse) {
+        // Change the layout for the image only, not the saved preference.
+        const savedCollapsed = localStorage.getItem("extra-collapsed");
         document.querySelector("#collapse-extra-grid-button").click();
+        if (savedCollapsed === null) localStorage.removeItem("extra-collapsed");
+        else localStorage.setItem("extra-collapsed", savedCollapsed);
     }
     extraGrid.getBoundingClientRect();
     transitions.forEach(({ element, value, priority }) => {
@@ -2679,7 +2685,7 @@ async function generateImage() {
     let result, png, imageState;
     try {
         const grid = document.querySelector("#team-spread");
-        imageState = await waitForGridImages(grid);
+        imageState = await loadGridImages(grid);
         result = await captureGrid(grid, imageState);
         png = await result.toPng();
     } catch (error) {
@@ -2697,10 +2703,11 @@ async function generateImage() {
     popup.id = "image-popup";
     document.body.append(popup);
     popup.append(png);
-    if (imageState.timedOut) {
+    if (imageState.missing) {
         const warning = document.createElement("div");
         warning.style.color = "white";
-        warning.textContent = jp ? "画像の読み込みがタイムアウトしたため、一部が表示されていない可能性があります。" : "Some images may be missing because loading timed out.";
+        if (imageState.timedOut) warning.textContent = jp ? "画像の読み込みがタイムアウトしたため、一部が表示されていない可能性があります。" : "Some images may be missing because loading timed out.";
+        else warning.textContent = jp ? "一部の画像を読み込めなかったため、表示されていない可能性があります。" : "Some images are missing because they could not be loaded.";
         popup.append(warning);
     }
     popup.innerHTML += `<div style='display:flex; gap: 1em;'>
