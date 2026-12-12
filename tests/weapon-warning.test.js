@@ -60,6 +60,7 @@ function createGrid() {
     skills.className = "w-skills";
     const context = vm.createContext({
         button,
+        fetch: () => new Promise(() => {}), // main.js starts loading item data when it loads
         document: {
             querySelector(selector) {
                 return selector === "#wp1" ? button : null;

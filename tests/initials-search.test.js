@@ -4,7 +4,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const context = vm.createContext({ window: {} });
+const context = vm.createContext({
+    window: {},
+    fetch: () => new Promise(() => {}) // main.js starts loading item data when it loads
+});
 for (const file of ["searchOptions.js", "main.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
 }

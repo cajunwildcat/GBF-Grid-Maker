@@ -22,6 +22,8 @@ let filters = {
 let unlimited = false;
 let jp = false;
 let rightSideContent = "none";
+// Set while a URL import with image=1 generates its image; grid stats wait until it finishes.
+let gridStatsPausedForImage = false;
 let gridStatsUpdateQueued = false;
 let gridStatsHP = { mc: 100, char1: 100, char2: 100, char3: 100 };
 let gridStatsTurn = 1;
@@ -50,11 +52,18 @@ function findAliases(name, id, ...extraKeys) {
     return [name, name.split(" (")[0], id, ...extraKeys].map(key => aliases[key]).find(Boolean) ?? [];
 }
 
+// Start downloading item data as soon as this script runs, so it loads alongside the page's images
+// instead of after them; window.onload waits for it.
+const minDataPromise = fetch("https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/grid-maker-mins.json")
+    .then(response => response.json());
+
 window.onload = async (e) => {
+    // importURL resumes grid stats once the requested image is generated.
+    const pageParams = new URLSearchParams(window.location.search);
+    if (pageParams.get("image")) gridStatsPausedForImage = true;
     setupStaticButtons();
 
-    const minData = await fetch("https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/grid-maker-mins.json")
-        .then(response => response.json());
+    const minData = await minDataPromise;
     characters = minData.characters;
     for (let id in characters) {
         let c = characters[id];
@@ -231,7 +240,7 @@ window.onload = async (e) => {
     // Make weapon grid elements draggable
     InitWeaponsContainer();
 
-    importURL(new URLSearchParams(window.location.search));
+    importURL(pageParams);
     scheduleGridStatsUpdate();
 };
 
@@ -568,15 +577,34 @@ function setRightSideContent(content) {
     getSetLocalStorage("rightSideContent", content);
     document.querySelector("#wiki-controls").classList.toggle("hide", content !== "wiki");
     document.querySelector("#grid-stats").classList.toggle("hide", content !== "stats");
-    scheduleGridStatsUpdate();
+    updateGridStatsEnabled();
+}
+
+function gridStatsActive() {
+    return rightSideContent === "stats" && !gridStatsPausedForImage;
+}
+
+// Grid stat calculations, and the missing-skill warnings they produce, run only while the stats panel is
+// shown and no URL-requested image is being generated. renderGridStats rebuilds both when they resume.
+function updateGridStatsEnabled() {
+    enableCalcs = gridStatsActive();
+    if (enableCalcs) {
+        scheduleGridStatsUpdate();
+        return;
+    }
+    calcData.wSkills = [];
+    calcData.sSkills = [];
+    calcData.chars = {};
+    calcData.weaps = [];
+    document.querySelectorAll(".missing-skill-warning").forEach(warn => warn.remove());
 }
 
 function scheduleGridStatsUpdate() {
-    if (rightSideContent !== "stats" || gridStatsUpdateQueued) return;
+    if (!gridStatsActive() || gridStatsUpdateQueued) return;
     gridStatsUpdateQueued = true;
     queueMicrotask(() => {
         gridStatsUpdateQueued = false;
-        if (rightSideContent === "stats") renderGridStats();
+        if (gridStatsActive()) renderGridStats();
     });
 }
 
@@ -619,8 +647,9 @@ const selectableWeaponSkills = {
     destroyer: { 3: "destroyerSkill3" },
     ccw: { 2: "ccwSkill2" }
 };
-// Series whose selected options have calculation data (see addWeaponSkillCalcData).
-const calculatedSelectableSeries = ["ultima", "draconic", "draconicprovenance"];
+// Selectable skill numbers, by series, whose selected options have calculation data (see addWeaponSkillCalcData).
+const calculatedSelectableSkills = { ultima: [1, 2, 3], draconic: [2, 3], draconicprovenance: [2, 3], destroyer: [3], "dark opus": [2, 3] };
+const isCalculatedSelectableSkill = (weapon, skillNumber) => calculatedSelectableSkills[weapon.series]?.includes(skillNumber) ?? false;
 
 function selectableWeaponSkill(weapon, skillNumber, skill) {
     const optionSet = selectableWeaponSkills[weapon.series]?.[skillNumber];
@@ -634,12 +663,16 @@ function getCalcSkills(weapon, level) {
         const skill = resolveSkillAtLevel(weapon[key], level);
         if (!skill?.name) return null;
         const optionSet = selectableWeaponSkill(weapon, i + 1, skill);
-        if (!optionSet || !calculatedSelectableSeries.includes(weapon.series)) return skill;
+        if (!optionSet || !isCalculatedSelectableSkill(weapon, i + 1)) return skill;
         const selection = teamData[optionSet];
         if (!selection) return null;
-        return weapon.series === "ultima"
-            ? { ...skill, name: `Ultima ${i + 1}:${selection}` }
-            : { ...skill, name: `Draconic ${i + 1}:${selection}:${weapon.element}` };
+        if (weapon.series === "ultima") return { ...skill, name: `Ultima ${i + 1}:${selection}` };
+        // Dark Opus Revelations upgrade at levels 210 and 240; boostable third skills are Omega on Renunciation weapons, Optimus on Repudiation ones.
+        if (weapon.series === "dark opus" && i === 1) return { ...skill, name: `Dark Opus 2:${selection}${level >= 240 ? ":2" : level >= 210 ? ":1" : ""}` };
+        if (weapon.series === "dark opus") return { ...skill, name: `Dark Opus 3:${selection}:${weapon.element}:${weapon.pageName.includes("Renunciation") ? "omega" : "optimus"}` };
+        // The Destroyer third skill upgrades at 5★, extending it from the MC to all allies of its element.
+        if (weapon.series === "destroyer") return { ...skill, name: `Destroyer ${i + 1}:${selection}:${weapon.element}${level >= 200 ? ":II" : ""}` };
+        return { ...skill, name: `Draconic ${i + 1}:${selection}:${weapon.element}` };
     }).filter(Boolean);
 }
 
@@ -676,7 +709,9 @@ function renderGridStats() {
             const job = classes?.[button.dataset.itemId];
             const proficiencies = job?.weapons;
             calcData.chars[slot] = {
+                // "mc" marks the main character wherever they sit in the party, for MC-only skills (requires: ["mc"]).
                 tags: [
+                    "mc",
                     ...(mainhand ? [`element:${mainhand.element}`] : []),
                     ...(Array.isArray(proficiencies) ? proficiencies.filter(type => typeof type === "string").map(type => `weapon:${type}`) : [])
                 ].map(tag => tag.toLowerCase())
@@ -733,7 +768,7 @@ function renderGridStats() {
         cell.scope = "col";
         const image = document.createElement("img");
         image.alt = column ? teamData[slots[i]] : (slots[i] === "mc" ? "MC" : `Character ${i}`);
-        image.src = column ? column.button.style.backgroundImage.slice(4, -1).replace(/^["']|["']$/g, "").replace(/\/(characters|classes)\/tall\//, "/$1/square/") : "assets/empty-char-s.jpg";
+        image.src = column ? column.button.style.backgroundImage.slice(4, -1).replace(/^["']|["']$/g, "").replace(/\/(characters|classes)\/tall\//, "/$1/square/") : "assets/empty-char-s.webp";
         if (slots[i] === "mc") image.onclick = importClipboardURL;
         cell.appendChild(image);
         head.appendChild(cell);
@@ -927,7 +962,7 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
     button.style.backgroundImage = null;
     //TODO: rewrite all .grid-input items to have their default images controlled by CSS instead
     if (button.dataset.options == "skills") {
-        button.querySelector("img").src = "./assets/empty-skill.png";
+        button.querySelector("img").src = "./assets/empty-skill.webp";
         button.querySelector("span").textContent = "";
     }
     else if (button.dataset.options == "weapons") {
@@ -1475,8 +1510,8 @@ function addWeaponSkills(button, weaponID, uncap, keepSelections = false) {
             skill.src = `https://raw.githubusercontent.com/cajunwildcat/The-GrandCypher/main/assets/weapons/skills/${resolved.icon}.webp`;
         }
         skills.appendChild(skill);
-        // Ultima and Draconic selections are calculated by renderGridStats from the chosen option.
-        if (!optionSet || !calculatedSelectableSeries.includes(weapon.series)) addWeaponSkillCalcData(resolved, button.id);
+        // Calculated selections (see calculatedSelectableSkills) are added by renderGridStats from the chosen option.
+        if (!optionSet || !isCalculatedSelectableSkill(weapon, index + 1)) addWeaponSkillCalcData(resolved, button.id);
     }
     skills.querySelectorAll(".weapon-skill").forEach(s => {
         if (savedBackgrounds[s.id]) s.style.backgroundImage = savedBackgrounds[s.id];
@@ -1493,7 +1528,7 @@ function addSelectableWeaponSkill(skill, optionSet) {
     skill.id = optionSet;
     skill.classList.add("weapon-skill");
     skill.classList.add("grid-input");
-    skill.style.backgroundImage = `url(./assets/Ws_skill_blank.png`;
+    skill.style.backgroundImage = `url(./assets/Ws_skill_blank.webp`;
     skill.style.width = "33px";
     skill.onclick = (e) => gridInputClick(e, false);
     skill.oncontextmenu = (e) => gridInputContextMenu(e);
@@ -1606,13 +1641,13 @@ function addUncapButton(button, optionSet, selectedOption, uncap, id, trans) {
             dropdown.classList.add("dropdown");
             dropdown.id = "uncap-dropdown";
             const choices = [
-                ["t5", "Icon_Transcend_Star_5.png"], ["t4", "Icon_Transcend_Star_4.png"],
-                ["t3", "Icon_Transcend_Star_3.png"], ["t2", "Icon_Transcend_Star_2.png"],
-                ["t1", "Icon_Transcend_Star_1.png"], ["5", "Icon_Blue_Star_Full.png"],
-                ["4", optionSet == "weapons" ? "Icon_Blue_Star_Half.png" : "Icon_Blue_Star.png"]
+                ["t5", "Icon_Transcend_Star_5.webp"], ["t4", "Icon_Transcend_Star_4.webp"],
+                ["t3", "Icon_Transcend_Star_3.webp"], ["t2", "Icon_Transcend_Star_2.webp"],
+                ["t1", "Icon_Transcend_Star_1.webp"], ["5", "Icon_Blue_Star_Full.webp"],
+                ["4", optionSet == "weapons" ? "Icon_Blue_Star_Half.webp" : "Icon_Blue_Star.webp"]
             ];
             if (optionSet == "weapons") {
-                choices.push(["3", "Icon_Yellow_Star_Full.png"], ["0", "Icon_Yellow_Star.png"]);
+                choices.push(["3", "Icon_Yellow_Star_Full.webp"], ["0", "Icon_Yellow_Star.webp"]);
             }
             const list = document.createElement("ul");
             list.id = "options-list";
@@ -1722,12 +1757,12 @@ function addSummonUncapButtons(button, id, uncap, trans) {
             dropdown.classList.add("dropdown");
             dropdown.id = "uncap-dropdown";
             dropdown.innerHTML = `<ul id='options-list'>
-                <li data-trans="t5" style="background-image: url('./assets/Icon_Transcend_Star_5.png');"></li>
-                <li data-trans="t4" style="background-image: url('./assets/Icon_Transcend_Star_4.png');"></li>
-                <li data-trans="t3" style="background-image: url('./assets/Icon_Transcend_Star_3.png');"></li>
-                <li data-trans="t2" style="background-image: url('./assets/Icon_Transcend_Star_2.png');"></li>
-                <li data-trans="t1" style="background-image: url('./assets/Icon_Transcend_Star_1.png');"></li>
-                <li data-trans="t0" style="background-image: url('./assets/Icon_Transcend_Star_0.png');"></li>
+                <li data-trans="t5" style="background-image: url('./assets/Icon_Transcend_Star_5.webp');"></li>
+                <li data-trans="t4" style="background-image: url('./assets/Icon_Transcend_Star_4.webp');"></li>
+                <li data-trans="t3" style="background-image: url('./assets/Icon_Transcend_Star_3.webp');"></li>
+                <li data-trans="t2" style="background-image: url('./assets/Icon_Transcend_Star_2.webp');"></li>
+                <li data-trans="t1" style="background-image: url('./assets/Icon_Transcend_Star_1.webp');"></li>
+                <li data-trans="t0" style="background-image: url('./assets/Icon_Transcend_Star_0.webp');"></li>
                 </ul>`;
             dropdown.querySelectorAll("li").forEach(li => {
                 li.onclick = (e) => {
@@ -1793,11 +1828,11 @@ function addAwakeningButton(button, id, iAwk) {
             awkButton.dataset.toggled = awkButton.dataset.toggled === "true" ? "false" : "true";
             if (awkButton.dataset.toggled == "true") {
                 teamData[button.id + "Awk"] = awkType;
-                awkButton.style.backgroundImage = `url(assets/Awakening_${awkType}.png)`;
+                awkButton.style.backgroundImage = `url(assets/Awakening_${awkType}.webp)`;
             }
             else {
                 delete teamData[button.id + "Awk"];
-                awkButton.style.backgroundImage = `url(assets/Awakening_Empty.png)`;
+                awkButton.style.backgroundImage = `url(assets/Awakening_empty.webp)`;
             }
             scheduleGridStatsUpdate();
         }
@@ -1842,7 +1877,7 @@ function addAwakeningButton(button, id, iAwk) {
         dropdown.id = "awakening-dropdown";
         dropdown.innerHTML = `<ul id="options-list">
             ${awks.map(awk =>
-            `<li data-awk="${awk}" style="background-image: url('./assets/Awakening_${awk}.png');"></li>`
+            `<li data-awk="${awk}" style="background-image: url('./assets/Awakening_${awk}.webp');"></li>`
         ).join("\n")}
             </ul>`;
         dropdown.querySelectorAll("li").forEach(li => {
@@ -1866,7 +1901,7 @@ function addAwakeningButton(button, id, iAwk) {
         awkButton.onclick = openAwakeningDropdown;
     }
     if (iAwk) {
-        awkButton.style.backgroundImage = `url('./assets/Awakening_${iAwk}.png')`;
+        awkButton.style.backgroundImage = `url('./assets/Awakening_${iAwk}.webp')`;
         teamData[button.id + "Awk"] = iAwk;
         awkButton.dataset.awk = iAwk;
         addAwakeningStats(button, weapons[id], iAwk)
@@ -1879,7 +1914,7 @@ function addBFButton(button, id, iBF) {
     let bfButton = document.createElement("button");
     bfButton.classList.add("w-bf", "w-bf-select");
     bfButton.dataset.bf = "atk";
-    bfButton.style.backgroundImage = "url('./assets/bf_atk.png')";
+    bfButton.style.backgroundImage = "url('./assets/bf_atk.webp')";
     bfButton.onclick = openBFDropdown;
     function openBFDropdown(e) {
         e.stopPropagation();
@@ -1890,7 +1925,7 @@ function addBFButton(button, id, iBF) {
         dropdown.id = "bf-dropdown";
         dropdown.innerHTML = `<ul id="options-list">
             ${bfs.map(bf =>
-            `<li data-bf="${bf}" style="background-image: url('./assets/bf_${bf.replace(" ", "_")}.png');"></li>`
+            `<li data-bf="${bf}" style="background-image: url('./assets/bf_${bf.replace(" ", "_")}.webp');"></li>`
         ).join("\n")}
             </ul>`;
         dropdown.querySelectorAll("li").forEach(li => {
@@ -1912,7 +1947,7 @@ function addBFButton(button, id, iBF) {
         bfButton.onclick = openBFDropdown;
     }
     if (iBF) {
-        bfButton.style.backgroundImage = `url('./assets/bf_${iBF}.png')`;
+        bfButton.style.backgroundImage = `url('./assets/bf_${iBF}.webp')`;
         teamData[button.id + "BF"] = iBF;
         bfButton.dataset.bf = iBF;
         //addBFStats(button, weapons[id], iBF);
@@ -2289,6 +2324,12 @@ function exportURL() {
 function importURL(params) {
     if (params.size == 0) return;
 
+    const image = params.get("image");
+    if (image) {
+        gridStatsPausedForImage = true;
+        updateGridStatsEnabled();
+    }
+
     clearGrid();
 
     const charData = (params.get("c") ?? "").split(",");
@@ -2363,8 +2404,12 @@ function importURL(params) {
     const lang = params.get("lang");
     if (lang == "jp" && !jp) toggleLang("jp");
 
-    const image = params.get("image");
-    if (image) document.querySelector("#copy-image-button").click();
+    if (image) {
+        generateImage().finally(() => {
+            gridStatsPausedForImage = false;
+            updateGridStatsEnabled();
+        });
+    }
 }
 
 async function waitForGridImages(root) {

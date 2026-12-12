@@ -52,6 +52,7 @@ function createGrid() {
     let timerId = 0;
     const context = vm.createContext({
         window: {},
+        fetch: () => new Promise(() => {}), // main.js starts loading item data when it loads
         console,
         URL,
         setTimeout(callback, delay) {
@@ -63,6 +64,7 @@ function createGrid() {
         queueMicrotask() {},
         document: {
             querySelector: selector => elements[selector.slice(1)],
+            querySelectorAll: selector => Object.values(elements).flatMap(element => element.querySelectorAll(selector)),
             createElement: tagName => new Element(tagName)
         },
         getSetLocalStorage(key, value = null) {
@@ -125,7 +127,7 @@ test("grid stats display party-specific results rounded without changing calcula
     const icons = head.children[0].children.slice(1).map(cell => cell.children[0]);
     assert.match(icons[0].src, /classes\/square\/class\.webp$/);
     assert.match(icons[1].src, /characters\/square\/fire\.webp$/);
-    assert.equal(icons[3].src, "assets/empty-char-s.jpg");
+    assert.equal(icons[3].src, "assets/empty-char-s.webp");
     const row = body.children[0];
     assert.deepEqual(row.children.slice(1).map(cell => cell.textContent), ["1.64", "1.64", "0", undefined]);
     const actual = grid.run('calcCharStats("char1").find(s => s.statName === "might").value');
@@ -377,6 +379,59 @@ test("right side selection is exclusive and saved", () => {
     grid.run('setRightSideContent("none")');
     assert.equal(grid.elements["wiki-controls"].hidden, true);
     assert.equal(grid.elements["grid-stats"].hidden, true);
+    assert.equal(grid.run("enableCalcs"), false);
+});
+
+test("grid stat calculations stop and clear while another right side panel is shown", () => {
+    const grid = createGrid();
+    grid.run('setRightSideContent("stats")');
+    assert.equal(grid.run("enableCalcs"), true);
+    const warning = grid.context.document.createElement("img");
+    warning.classList.add("missing-skill-warning");
+    grid.elements.wp1.appendChild(warning);
+    grid.run('calcData.wSkills.push({ statName: "might", addedBy: "mh" })');
+
+    grid.run('setRightSideContent("wiki")');
+    assert.equal(grid.run("enableCalcs"), false);
+    assert.equal(grid.run("calcData.wSkills.length"), 0);
+    assert.equal(grid.elements.wp1.children.length, 0);
+    grid.run(`
+        addWeaponSkillCalcData({ name: "Inferno's Might" }, "mh");
+        addWeaponSkillCalcData({ name: "Unknown Skill" }, "wp1");
+        gridStatsUpdateQueued = false;
+        scheduleGridStatsUpdate();
+    `);
+    assert.equal(grid.run("calcData.wSkills.length"), 0);
+    assert.equal(grid.elements.wp1.children.length, 0);
+    assert.equal(grid.run("gridStatsUpdateQueued"), false);
+});
+
+test("image URL imports calculate grid stats only after the image is generated", async () => {
+    const grid = createGrid();
+    let finishImage;
+    Object.assign(grid.context, {
+        URLSearchParams,
+        queueMicrotask: callback => callback(),
+        imageDone: new Promise(resolve => { finishImage = resolve; }),
+        renders: 0
+    });
+    grid.run(`
+        renderGridStats = () => { renders++; };
+        clearGrid = () => {};
+        generateImage = () => imageDone;
+        setRightSideContent("stats");
+        renders = 0;
+        importURL(new URLSearchParams("image=1"));
+        scheduleGridStatsUpdate();
+        addWeaponSkillCalcData({ name: "Inferno's Might" }, "mh");
+    `);
+    assert.equal(grid.context.renders, 0);
+    assert.equal(grid.run("enableCalcs"), false);
+    assert.equal(grid.run("calcData.wSkills.length"), 0);
+
+    finishImage();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(grid.context.renders, 1);
     assert.equal(grid.run("enableCalcs"), true);
 });
 
@@ -498,7 +553,7 @@ test("transcendable weapon menu respects the minimum and updates uncap state", (
     star.onclick({ stopPropagation() {} });
     const options = star.querySelectorAll("li");
     assert.deepEqual(options.map(option => option.dataset.trans), ["t5", "t4", "t3", "t2", "t1", "5", "4", "3"]);
-    assert.match(options.find(option => option.dataset.trans === "4").style.backgroundImage, /Icon_Blue_Star_Half\.png/);
+    assert.match(options.find(option => option.dataset.trans === "4").style.backgroundImage, /Icon_Blue_Star_Half\.webp/);
     options.at(-1).onclick({ preventDefault() {}, stopPropagation() {} });
     assert.equal(grid.run("teamData.mhUncap"), 3);
     assert.equal(grid.run("teamData.mhTrans"), undefined);

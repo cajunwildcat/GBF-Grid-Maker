@@ -60,6 +60,20 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
         return s;
     });
 
+    // Mutual-highest stats: of the sources sharing a mutualHighest category, only the highest applies. Stats with the same
+    // mutualHighestGroup add together and compete as one source; any other stat is a source of its own.
+    const sources = {};
+    wSkills.forEach((s, index) => {
+        if (!s.mutualHighest) return;
+        const category = sources[s.mutualHighest] ??= {};
+        const source = category[s.mutualHighestGroup ?? `#${index}`] ??= { total: 0, stats: [] };
+        source.total += s.value;
+        source.stats.push(s);
+    });
+    const applied = new Set(Object.values(sources).flatMap(category =>
+        Object.values(category).reduce((best, source) => source.total > best.total ? source : best).stats));
+    wSkills = wSkills.filter(s => !s.mutualHighest || applied.has(s));
+
     // Sum each boost
     wSkills = Object.values(wSkills.reduce((acc, obj) => {
         const key = `${obj.frame || "noframe"}-${obj.statName}`;
@@ -129,6 +143,12 @@ function gridSkillStats(stats, weaponSlot, { element, weaponType, boost, statNam
     });
 }
 
+// Element of the weapon equipped in a grid slot, used to resolve "<element>" targets of exact-name skills.
+function weaponSlotElement(weaponSlot) {
+    const id = document.querySelector(`#${weaponSlot}`)?.dataset?.itemId;
+    return typeof weapons === "undefined" ? undefined : weapons?.[id]?.element?.toLowerCase();
+}
+
 function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
     if (!enableCalcs) return;
     const missingSkill = () => {
@@ -137,7 +157,7 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         if (!warn) {
             warn = document.createElement("img");
             warn.className = "missing-skill-warning";
-            warn.src = "./assets/warning.png";
+            warn.src = "./assets/warning.webp";
             warn.alt = "Missing skill data";
             warn._missingSkills = new Set();
             weap.appendChild(warn);
@@ -158,11 +178,13 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
     const skillName = wSkillInfo.name;
     const skillNameParts = skillName.trim().split(/\s+/);
     const odiousBoost = Object.keys(odiousMods).find(prefix => skillName.startsWith(`${prefix} `));
-    const elementSuffix = skillName.startsWith("Draconic ") ? null : skillName.trim().match(/^(.+?):\s*(fire|water|earth|wind|light|dark)$/i);
+    const elementSuffix = /^(Draconic|Destroyer|Dark Opus) /.test(skillName) ? null : skillName.trim().match(/^(.+?):\s*(fire|water|earth|wind|light|dark)$/i);
+    const opusThirdSelection = skillName.match(/^Dark Opus 3:(\w+):(fire|water|earth|wind|light|dark):(omega|optimus)$/);
+    const destroyerSelection = skillName.match(/^Destroyer 3:(auto|skill|ca):(fire|water|earth|wind|light|dark)(:II)?$/);
     const draconicSelection = skillName.match(/^Draconic ([23]):([\w-]+):(fire|water|earth|wind|light|dark)$/);
     //unboostable unique mods e.g. celestial weapons, exalto
     if (Object.hasOwn(weaponSkillData, skillName)) {
-        push(statsAtLevel(weaponSkillData[skillName]));
+        push(statsAtLevel(weaponSkillData[skillName]), { element: weaponSlotElement(weaponSlot) });
     }
     //unboosted skills named "<family>: <element>"
     else if (elementSuffix) {
@@ -170,6 +192,28 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         push(statsAtLevel(weaponSkillData[family]?.elementSuffix), { element: elementSuffix[2].toLowerCase() });
     }
     //selected Ultima weapon skills, named "Ultima <skill number>:<selection>"
+    //selected Dark Opus third skills, named "Dark Opus 3:<selection>:<element>:<omega|optimus>"; boostable ones resolve to
+    //the matching Omega or Optimus skill name, e.g. "Lifetree's Stamina III" or "Terra's Stamina"
+    else if (opusThirdSelection) {
+        const [, selection, element, boostType] = opusThirdSelection;
+        const boostable = opusBoostableSkills[selection];
+        if (boostable) {
+            const [family, size] = boostable;
+            const prefix = boostType === "omega"
+                ? Object.keys(omegaMods).find(p => omegaMods[p].toLowerCase() === element)
+                : Object.keys(optimusMods).find(p => optimusMods[p].element.toLowerCase() === element && optimusMods[p].size === size);
+            const name = boostType === "omega" ? `${prefix} ${family} ${size === "big" ? "III" : "II"}` : `${prefix} ${family}`;
+            addWeaponSkillCalcData({ ...wSkillInfo, name }, weaponSlot);
+            return;
+        }
+        push(weaponSkillData["dark opus"][`3:${selection}`]?.map(({ requiresAura, ...stat }) => requiresAura
+            ? { ...stat, value: info => HasElementalAuraBoost(info, element) ? stat.value : 0 }
+            : stat));
+    }
+    //selected Dark Opus second skills, named "Dark Opus 2:<selection>[:<upgrade 1 or 2>]"
+    else if (/^Dark Opus 2:\w+(?::[12])?$/.test(skillName)) {
+        push(statsAtLevel(weaponSkillData["dark opus"][skillName.slice(10)]));
+    }
     else if (/^Ultima [123]:\w+$/.test(skillName)) {
         const type = calcData.weaps.find(w => w.slot === weaponSlot)?.type;
         if (!type) { missingSkill(); return; }
@@ -198,6 +242,18 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
             if (aura && majesty) skill.push(...majesty.map(stat => ({ ...stat, boostedBy: aura })));
         }
         push(skill, { element });
+    }
+    //selected Destroyer third skills, named "Destroyer 3:<selection>:<element>[:II]"; the base tier only affects the MC
+    else if (destroyerSelection) {
+        const [, selection, element, upgraded] = destroyerSelection;
+        const data = weaponSkillData.destroyer;
+        push([...data[selection], ...data.common].map(([statName, value, mutualHighest]) => ({
+            value: info => HasElementalAuraBoost(info, element) ? value : 0,
+            statName: statName === "<advantage> reduction" ? `${elementAdvantage[element]} reduction` : statName,
+            affects: "<element>",
+            ...(mutualHighest ? { mutualHighest } : {}),
+            ...(upgraded ? {} : { requires: ["mc"] })
+        })), { element });
     }
     else if (/^(Sword|Dagger|Spear|Axe|Staff|Gun|Gauntlet|Bow|Harp|Katana) Voltage(?: II)?$/.test(skillName)) {
         push(weaponSkillData.voltage[skillName.endsWith(" II") ? "II" : "I"]);

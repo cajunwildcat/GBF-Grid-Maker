@@ -325,3 +325,135 @@ test("party slot targeting maps MC and character IDs to 1-based party positions"
     assert.deepEqual(calculate("char3"), [["hp", 40]]);
 });
 
+
+test("Destroyer skills target the MC until upgraded and skill 3 needs a 280% elemental aura", () => {
+    const calculator = createCalculator();
+    const calculate = charSlot => JSON.parse(vm.runInContext(`
+        calcData.chars[${JSON.stringify(charSlot)}] = { tags: ${JSON.stringify([...(charSlot === "mc" ? ["mc"] : []), "element:water"])} };
+        JSON.stringify(calcCharStats(${JSON.stringify(charSlot)}).map(({ statName, value }) => [statName, value]));
+    `, calculator.context));
+
+    vm.runInContext(`
+        document.querySelector("#wp1").dataset = { itemId: "1" };
+        weapons = { 1: { element: "water" } };
+    `, calculator.context);
+    calculator.addSkill("Destruction's Godblade I");
+    calculator.addSkill("Rebirth's Godshield I");
+    calculator.addSkill("Destroyer 3:ca:water");
+    assert.equal(calculator.warnings, 0);
+    assert.deepEqual(calculate("mc"), [
+        ["ex might", 25], ["bonus des dmg", 15], ["bonus des dmg (ca)", 5], ["hp", 20],
+        ["fire reduction", 0], ["ca dmg cap", 0], ["ca dmg supp (sp)", 0], ["elem dmg amp", 0]
+    ]);
+    assert.deepEqual(calculate("char1"), []);
+
+    vm.runInContext(`
+        calcData.wSkills = [];
+        calcData.sSkills = [{ value: 280, aura: "Oceansoul's" }];
+    `, calculator.context);
+    calculator.addSkill("Destruction's Godblade II");
+    calculator.addSkill("Destroyer 3:auto:water:II");
+    assert.deepEqual(calculate("char1"), [
+        ["ex might", 25], ["bonus des dmg", 15],
+        ["fire reduction", 30], ["na dmg cap", 10], ["elem dmg amp", 30], ["na dmg supp (sp)", 20000]
+    ]);
+});
+
+test("mutual-highest stats apply only the highest value of each category", () => {
+    const calculator = createCalculator();
+    const calculate = () => JSON.parse(vm.runInContext(`
+        calcData.chars.mc = { tags: ["mc", "element:fire"] };
+        JSON.stringify(calcCharStats("mc").map(({ statName, value }) => [statName, value]));
+    `, calculator.context));
+    vm.runInContext(`
+        document.querySelector("#wp1").dataset = { itemId: "1" };
+        weapons = { 1: { element: "fire" } };
+        calcData.sSkills = [{ value: 280, aura: "Ironflame's" }];
+        calcData.weaps = [{ slot: "wp1", id: "1", type: "sabre", skills: [] }];
+    `, calculator.context);
+
+    calculator.addSkill("Michael's Blessing II");
+    calculator.addSkill("Michael's Blessing III");
+    calculator.addSkill("Ultima 3:seraphic");
+    calculator.addSkill("Dark Opus 2:ca");
+    calculator.addSkill("Destroyer 3:ca:fire:II");
+    assert.equal(calculator.warnings, 0);
+    const stats = Object.fromEntries(calculate());
+    assert.equal(stats["elem dmg amp"], 30);
+    assert.equal(stats["ca dmg cap"], 50);
+    assert.equal(stats["ca dmg supp (sp)"], 300000);
+
+    // Without the 280% aura the Destroyer values fall to 0 and the next highest applies.
+    vm.runInContext(`calcData.sSkills = [];`, calculator.context);
+    assert.equal(Object.fromEntries(calculate())["elem dmg amp"], 25);
+});
+
+test("Dark Opus Revelations add their upgrade stats at each tier", () => {
+    const calculator = createCalculator();
+    const calculate = () => JSON.parse(vm.runInContext(`
+        calcData.chars.mc = { tags: [] };
+        JSON.stringify(calcCharStats("mc").map(({ statName, value }) => [statName, value]));
+    `, calculator.context));
+    calculator.addSkill("Dark Opus 2:cb");
+    assert.deepEqual(calculate(), [["cb dmg cap", 50]]);
+    vm.runInContext(`calcData.wSkills = [];`, calculator.context);
+    calculator.addSkill("Dark Opus 2:cb:2");
+    assert.deepEqual(calculate(), [["cb dmg cap", 50], ["fc dmg cap", 20]]);
+    vm.runInContext(`calcData.wSkills = [];`, calculator.context);
+    calculator.addSkill("Dark Opus 2:auto:1");
+    assert.deepEqual(calculate(), [["da", 2.5], ["ta", 2.5], ["na dmg cap", 10]]);
+    assert.equal(calculator.warnings, 0);
+});
+
+test("Dark Opus third skills resolve boostable picks by weapon and gate Divine keys on a 280% aura", () => {
+    const calculator = createCalculator();
+    calculator.addSkill("Dark Opus 3:stamina:earth:omega");
+    calculator.addSkill("Dark Opus 3:strife:earth:optimus");
+    assert.equal(calculator.warnings, 0);
+    assert.deepEqual([...new Set(calculator.skills.map(s => s.boostedBy))], ["Lifetree's", "Mountain's"]);
+    assert.ok(calculator.skills.every(s => s.affects === "element:earth"));
+
+    const calculate = () => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars.mc = { tags: [] };
+        JSON.stringify(calcCharStats("mc").map(({ statName, value }) => [statName, value]));
+    `, calculator.context)));
+    vm.runInContext(`calcData.wSkills = [];`, calculator.context);
+    calculator.addSkill("Dark Opus 3:fathoms:earth:optimus");
+    calculator.addSkill("Dark Opus 3:conduct:earth:optimus");
+    assert.equal(calculate()["ex might"], 0);
+    assert.equal(calculate()["turn dmg"], 5);
+    vm.runInContext(`calcData.sSkills = [{ value: 280, aura: "Terra's" }];`, calculator.context);
+    const stats = calculate();
+    assert.equal(stats["ex might"], 40);
+    assert.equal(stats["dmg cap"], 7);
+    assert.equal(stats["fc dmg amp"], 100);
+});
+
+test("MC-only skills follow the mc tag rather than the first party slot", () => {
+    const calculator = createCalculator();
+    calculator.addSkill("Geisa Ari", "mh");
+    const calculate = tags => JSON.parse(vm.runInContext(`
+        calcData.chars.char2 = { tags: ${JSON.stringify(tags)} };
+        JSON.stringify(calcCharStats("char2").map(({ statName, value }) => [statName, value]));
+    `, calculator.context));
+    assert.deepEqual(calculate(["mc"]), [["na dmg amp", 30]]);
+    assert.deepEqual(calculate([]), []);
+});
+
+test("weapon skill bonus DMG adds up before competing with Deceitful Fallacy", () => {
+    const calculator = createCalculator();
+    const bonusDmg = () => vm.runInContext(`
+        calcData.chars.mc = { tags: ["element:fire"] };
+        calcCharStats("mc").find(s => s.statName === "bonus dmg")?.value;
+    `, calculator.context);
+    vm.runInContext(`teamData.wp1Uncap = "4"; teamData.wp2Uncap = "4"; teamData.wp3Uncap = "4";`, calculator.context);
+    calculator.addSkill("Dark Opus 3:echo:fire:optimus", "mh");
+    calculator.addSkill("Inferno's Deathstrike", "wp1");
+    assert.equal(calculator.warnings, 0);
+    assert.equal(bonusDmg(), 20);
+
+    calculator.addSkill("Inferno's Deathstrike", "wp2");
+    calculator.addSkill("Inferno's Deathstrike", "wp3");
+    vm.runInContext(`calcData.sSkills = [{ value: 200, aura: "Inferno's" }];`, calculator.context);
+    assert.equal(bonusDmg(), 40.5);
+});

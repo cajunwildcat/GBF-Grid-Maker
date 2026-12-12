@@ -47,6 +47,7 @@ function createSearch(gridButtons = []) {
     };
     const context = vm.createContext({
         document,
+        fetch: () => new Promise(() => {}), // main.js starts loading item data when it loads
         window: {
             addEventListener() {},
             innerHeight: 1000,

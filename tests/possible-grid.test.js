@@ -59,7 +59,10 @@ function createGrid() {
         querySelector(selector) { return buttons.find(b => `#${b.id}` === selector) ?? null; },
         getElementById(id) { return buttons.find(b => b.id === id) ?? null; }
     };
-    const context = vm.createContext({ window: {}, document, console });
+    const context = vm.createContext({
+        window: {}, document, console,
+        fetch: () => new Promise(() => {}), // main.js starts loading item data when it loads
+    });
     for (const file of ["searchOptions.js", "main.js"]) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
     }
