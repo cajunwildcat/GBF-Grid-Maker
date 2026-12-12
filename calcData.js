@@ -98,6 +98,8 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
 function addSummonAuraCalc(summonSlot, summonID, uncap) {
     if (!enableCalcs) return;
     calcData.sSkills = calcData.sSkills.filter(s => s.addedBy != summonSlot);
+    // The support summon is excluded while grid stats assume Arcarum (see supportSummonExcluded in main.js).
+    if (summonSlot === "s-support" && typeof supportSummonExcluded === "function" && supportSummonExcluded()) return;
     let summonAura = summonAuraData[summonID];
     if (!summonAura) return;
     let aura;

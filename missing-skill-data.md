@@ -1,12 +1,14 @@
 # Missing Skill Data Index
 
-This file is not deployed to gh-pages. It has two parts:
+This file is not deployed to gh-pages. It has three parts:
 
 1. **Weapon skills the calculator cannot resolve**, built from `Export.json`,
    `skillData.js`, and the weapon data used by the application.
 2. **Standard Weapon Skills from the wiki that our skill data does not cover**,
    built by comparing the Standard Weapon Skills section of the wiki's Weapon
    Skills page with `skillData.js`.
+3. **Skills whose bonuses are outside grid stats**, kept separately as
+   potential future additions.
 
 ## Unresolved weapon skills
 
@@ -90,9 +92,6 @@ Valuables, and Vitality are also in the table above.
 | Preemptive Barrier | Shield at the start of battle | Not a grid stat |
 | Preemptive Blade | ATK up for the first 8 turns | Not added |
 | Preemptive Wall | DEF up for the first 8 turns | Not added |
-| Sephira Maxi | 20% DMG cap in Arcarum and Replicard Sandbox | Needs Arcarum handling |
-| Sephira Soul | Sephira Big tier | Not added |
-| Sephira Tek | Sephira Massive tier | Not added |
 | Trituration | 23% Omega ATK per Militis weapon (max 46% per copy) when main or auxiliary weapon | Needs Militis counts and slot handling |
 | Valuables | 40% EX ATK, 25% DEF, 7% special DMG cap with 15 or more active skill types | Needs skill type counts |
 | Vitality | EX ATK, DEF, and special DMG cap from each ally's max HP | Needs character max HP |
@@ -110,7 +109,17 @@ Valuables, and Vitality are also in the table above.
 | Stamina | Ancestral | Not added |
 | Truce | Omega Small | Its counter DMG value is unknown |
 | Tyranny | Big SL20 | Unpublished |
-| Verity | Massive (Sephira) | Not added |
 
 The wiki lists the Big Odious Stamina coefficient as 53.0, and `skillData.js`
 uses it. The wiki's SL15 HP table matches 53.5 instead.
+
+## Skills with bonuses outside grid stats
+
+These skills grant bonuses that grid stats do not show, so they are not
+needed for now. They may be added if the calculator tracks those bonuses.
+
+| Skill | Source | Notes |
+| --- | --- | --- |
+| Sephira Legio (Ignis, Aquae, Ventus, Tenebris) | Militis weapons | Bonus outside grid stats |
+| Sephira Telum (Ignis, Lux) | Militis weapons | Bonus outside grid stats |
+| Cunning Temptation | Dark Opus third skill (Tempation key) | Not calculated; shows the missing-data warning |

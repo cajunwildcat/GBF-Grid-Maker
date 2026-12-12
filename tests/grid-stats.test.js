@@ -41,7 +41,7 @@ function createGrid() {
         querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     }
     const elements = {};
-    for (const id of ["wiki-controls", "grid-stats", "grid-stats-turn", "grid-stats-table", "mc", "char1", "char2", "char3", "mh",
+    for (const id of ["wiki-controls", "grid-stats", "grid-stats-turn", "grid-stats-arcarum", "grid-stats-table", "mc", "char1", "char2", "char3", "mh",
         ...Array.from({ length: 12 }, (_, i) => `wp${i + 1}`),
         "s-main", "s-support", "s1", "s2", "s3", "s4", "s-sub1", "s-sub2"]) {
         elements[id] = new Element();
@@ -363,6 +363,60 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
     assert.equal(grid.timers.size, 0);
     assert.equal(turn.value, 2);
     assert.equal(row("might").children[2].textContent, "3.29");
+});
+
+test("the Arcarum checkbox recalculates every party member with the arcarum input", () => {
+    const grid = createGrid();
+    grid.run(`
+        weaponSkillData["Test Arcarum"] = [{ statName: "crit", affects: "all", value: info => info.arcarum ? 30 : 10 }];
+        weapons.sword.skill1 = { name: "Test Arcarum", lvl: 0 };
+        renderGridStats();
+    `);
+    const table = grid.elements["grid-stats-table"];
+    const arcarum = grid.elements["grid-stats-arcarum"];
+    const row = () => table.children[1].children.find(entry => entry.children[0].textContent === "crit");
+    assert.equal(arcarum.checked, false);
+    assert.deepEqual(row().children.slice(1).map(cell => cell.textContent), ["10", "10", "10", undefined]);
+    arcarum.checked = true;
+    arcarum.onchange();
+    grid.flushTimers();
+    assert.deepEqual(row().children.slice(1).map(cell => cell.textContent), ["30", "30", "30", undefined]);
+    grid.run("renderGridStats()");
+    assert.equal(arcarum.checked, true);
+    assert.equal(row().children[1].textContent, "30");
+});
+
+test("Arcarum hides the support summon and excludes its aura until turned off", () => {
+    const grid = createGrid();
+    grid.run(`
+        rightSideContent = "stats";
+        renderGridStats();
+        document.querySelector("#s-support").dataset.itemId = "aura";
+        teamData["s-supportUncap"] = 4;
+        addSummonAuraCalc("s-support", "aura", 4);
+    `);
+    const arcarum = grid.elements["grid-stats-arcarum"];
+    const support = grid.elements["s-support"];
+    const supportAuras = () => grid.run(`calcData.sSkills.filter(s => s.addedBy === "s-support").length`);
+    assert.equal(supportAuras(), 1);
+
+    arcarum.checked = true;
+    arcarum.onchange();
+    assert.equal(support.hidden, true);
+    assert.equal(supportAuras(), 0);
+    grid.run(`addSummonAuraCalc("s-support", "aura", 4)`);
+    assert.equal(supportAuras(), 0);
+
+    arcarum.checked = false;
+    arcarum.onchange();
+    assert.equal(support.hidden, false);
+    assert.equal(support.dataset.itemId, "aura");
+    assert.equal(supportAuras(), 1);
+
+    arcarum.checked = true;
+    arcarum.onchange();
+    grid.run(`setRightSideContent("none")`);
+    assert.equal(support.hidden, false);
 });
 
 test("right side selection is exclusive and saved", () => {

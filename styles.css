@@ -142,6 +142,7 @@ ul {
     &.hide { display: none; }
     p { margin: 0 0 6px; }
     .grid-stats-turn { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .grid-stats-arcarum { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
     .grid-stats-scroll { max-height: min(790px, calc(100vh - 95px)); overflow: auto; }
     table { width: 100%; border-collapse: collapse; background: #001e28; }
     th, td { border: 1px solid #356c79; padding: 3px; text-align: right; }
@@ -908,6 +909,10 @@ ul {
     font: bold 15px Georgia, serif;
 }
 
+.setting-help[hidden] {
+    display: none;
+}
+
 .setting-help:focus-visible {
     outline: 2px solid #eefcfd;
     outline-offset: 2px;
@@ -931,8 +936,15 @@ ul {
     scrollbar-width: none;
 }
 
+/* Support summon while grid stats assume Arcarum; kept in place so it returns unchanged */
+#s-support.arcarum-hidden {
+    visibility: hidden;
+}
+
 .popup {
     position: fixed;
+    /* Above positioned page content such as the grid stats table's sticky header and the dropdown */
+    z-index: 100;
     left: 0;
     top: 0;
     width: 100%;
@@ -987,7 +999,7 @@ ul {
         display: flex;
         flex-direction: column;
         gap: 10px;
-        width: 280px;
+        width: 360px;
         height: 500px;
         margin-top: auto;
         margin-bottom: auto;
@@ -1005,7 +1017,8 @@ ul {
 
         #settings-grid {
             display: grid;
-            grid-template-columns: 75% 25%;
+            grid-template-columns: 1fr auto;
+            column-gap: 1em;
             row-gap: 1em;
         }
 

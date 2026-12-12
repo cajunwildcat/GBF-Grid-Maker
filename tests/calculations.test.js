@@ -457,3 +457,57 @@ test("weapon skill bonus DMG adds up before competing with Deceitful Fallacy", (
     vm.runInContext(`calcData.sSkills = [{ value: 200, aura: "Inferno's" }];`, calculator.context);
     assert.equal(bonusDmg(), 40.5);
 });
+
+test("Sephira skills apply in Arcarum and Maxi adds 5 DMG cap everywhere from SL20", () => {
+    const calculator = createCalculator();
+    const calculate = (arcarum, tags = ["element:fire"]) => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars.char1 = { tags: ${JSON.stringify(tags)} };
+        JSON.stringify(calcCharStats("char1", 100, 1, ${arcarum}).map(({ statName, value }) => [statName, value]));
+    `, calculator.context)));
+    vm.runInContext(`teamData.wp1Uncap = "4"; teamData.wp2Uncap = "5"; teamData.wp3Uncap = "5";`, calculator.context);
+    calculator.addSkill("Sephira Firesoul", "wp1");
+    calculator.addSkill("Sephira Maxi-Fire", "wp2");
+    calculator.addSkill("Sephira Maxi-Fire", "wp3");
+    assert.equal(calculator.warnings, 0);
+    assert.deepEqual(calculate(false), { hp: 0, "dmg cap": 10, "dmg cap (arc)": 0 });
+    assert.deepEqual(calculate(true), { hp: 18, "dmg cap": 10, "dmg cap (arc)": 20 });
+    assert.deepEqual(calculate(true, ["element:water"]), {});
+});
+
+test("Sephira Manus grants 6 DA and TA, or 60 in Arcarum, to its element", () => {
+    const calculator = createCalculator();
+    const calculate = arcarum => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars.char1 = { tags: ["element:earth"] };
+        JSON.stringify(calcCharStats("char1", 100, 1, ${arcarum}).map(({ statName, value }) => [statName, value]));
+    `, calculator.context)));
+    calculator.addSkill("Sephira Manus Terra");
+    assert.equal(calculator.warnings, 0);
+    assert.deepEqual(calculate(false), { da: 6, ta: 6 });
+    assert.deepEqual(calculate(true), { da: 60, ta: 60 });
+});
+
+test("Sephira Salire boosts N.A. cap and enmity, more in Arcarum with HP DMG", () => {
+    const calculator = createCalculator();
+    const calculate = arcarum => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars.char1 = { tags: ["element:dark"] };
+        JSON.stringify(calcCharStats("char1", 50, 1, ${arcarum}).map(({ statName, value }) => [statName, value]));
+    `, calculator.context)));
+    calculator.addSkill("Sephira Salire Tenebris");
+    assert.equal(calculator.warnings, 0);
+    // Enmity at 50% HP is coefficient * (1 + 2 * 0.5) * 0.5.
+    assert.deepEqual(calculate(false), { enmity: 15, "hp dmg": 0, "na dmg cap": 3 });
+    assert.deepEqual(calculate(true), { enmity: 40, "hp dmg": 40, "na dmg cap": 10 });
+});
+
+test("New World Foundation first skills are mainhand-only until SL15", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`
+        weapons = { 1: { element: "water" } };
+        for (const slot of ["mh", "wp1", "wp2"]) document.querySelector("#" + slot).dataset = { itemId: "1" };
+        teamData.mhUncap = "3"; teamData.wp1Uncap = "3"; teamData.wp2Uncap = "4";
+        calcData.chars.char1 = { tags: ["element:water"] };
+    `, calculator.context);
+    for (const slot of ["mh", "wp1", "wp2"]) calculator.addSkill("Empress-Justice's Virtue", slot);
+    assert.equal(calculator.warnings, 0);
+    assert.equal(vm.runInContext(`calcCharStats("char1")[0].value`, calculator.context), 18 + 23);
+});

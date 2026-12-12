@@ -27,6 +27,8 @@ let gridStatsPausedForImage = false;
 let gridStatsUpdateQueued = false;
 let gridStatsHP = { mc: 100, char1: 100, char2: 100, char3: 100 };
 let gridStatsTurn = 1;
+// Whether grid stats assume an Arcarum battle (enables Arcarum-only skills such as Sephira).
+let gridStatsArcarum = false;
 let gridStatsInputTimer = null;
 let djeeta = true;
 let enforcePossibleGrid = false;
@@ -586,7 +588,18 @@ function gridStatsActive() {
 
 // Grid stat calculations, and the missing-skill warnings they produce, run only while the stats panel is
 // shown and no URL-requested image is being generated. renderGridStats rebuilds both when they resume.
+// Arcarum battles have no support summon: while grid stats assume Arcarum, the support summon is hidden (but kept, so it
+// returns when Arcarum is turned off) and its aura is left out of the calculations.
+function supportSummonExcluded() {
+    return gridStatsArcarum && rightSideContent === "stats";
+}
+
+function updateSupportSummonVisibility() {
+    document.querySelector("#s-support")?.classList.toggle("arcarum-hidden", supportSummonExcluded());
+}
+
 function updateGridStatsEnabled() {
+    updateSupportSummonVisibility();
     enableCalcs = gridStatsActive();
     if (enableCalcs) {
         scheduleGridStatsUpdate();
@@ -722,7 +735,7 @@ function renderGridStats() {
                 tags: [`element:${char.element}`, ...char.weapon.map(w => `weapon:${w}`), ...char.race.map(r => `race:${r}`)].map(tag => tag.toLowerCase())
             };
         }
-        return { button, stats: calcCharStats(slot, gridStatsHP[slot], gridStatsTurn) };
+        return { button, stats: calcCharStats(slot, gridStatsHP[slot], gridStatsTurn, gridStatsArcarum) };
     });
 
     const table = document.querySelector("#grid-stats-table");
@@ -740,7 +753,7 @@ function renderGridStats() {
         clearTimeout(gridStatsInputTimer);
         gridStatsInputTimer = setTimeout(() => {
             dirtySlots.forEach(index => {
-                if (columns[index]) columns[index].stats = calcCharStats(slots[index], gridStatsHP[slots[index]], gridStatsTurn);
+                if (columns[index]) columns[index].stats = calcCharStats(slots[index], gridStatsHP[slots[index]], gridStatsTurn, gridStatsArcarum);
             });
             dirtySlots.clear();
             gridStatsInputTimer = null;
@@ -756,6 +769,17 @@ function renderGridStats() {
         scheduleInputUpdate();
     };
     turnInput.oninput = () => updateTurn(turnInput.valueAsNumber);
+    const arcarumInput = document.querySelector("#grid-stats-arcarum");
+    arcarumInput.checked = gridStatsArcarum;
+    arcarumInput.onchange = () => {
+        gridStatsArcarum = arcarumInput.checked;
+        updateSupportSummonVisibility();
+        const support = document.querySelector("#s-support");
+        if (support?.dataset.itemId) addSummonAuraCalc("s-support", support.dataset.itemId, teamData["s-supportUncap"]);
+        else calcData.sSkills = calcData.sSkills.filter(s => s.addedBy !== "s-support");
+        columns.forEach((column, i) => { if (column) dirtySlots.add(i); });
+        scheduleInputUpdate();
+    };
     turnInput.onwheel = event => {
         if (event.deltaY === 0) return;
         event.preventDefault();
@@ -844,7 +868,7 @@ function showHelpPopup() {
             <option value="en">English</option>
             <option value="jp" ${jp ? "selected" : ""}>日本語</option>
         </select>
-        <label for="right-side-select" data-enlabel="Right Side Content" data-jplabel="右側の表示"></label>
+        <div class="setting-label"><label for="right-side-select" data-enlabel="Right Side Content" data-jplabel="右側の表示"></label><button type="button" class="setting-help" id="grid-stats-help" ${rightSideContent === "stats" ? "" : "hidden"}>i</button></div>
         <select id="right-side-select">
             <option value="none" data-enlabel="None" data-jplabel="なし" ${rightSideContent === "none" ? "selected" : ""}></option>
             <option value="wiki" data-enlabel="Wiki Import/Export" data-jplabel="Wiki インポート・エクスポート" ${rightSideContent === "wiki" ? "selected" : ""}></option>
@@ -870,30 +894,40 @@ function showHelpPopup() {
     });
     const helpButton = popup.querySelector("#possible-grid-help");
     const helpText = {
-        en: "Limits Bahamut, Ultima, Destroyer, and Celestial weapons to one each, and Dark Opus/Draconic to one total. Removes duplicate character versions and restricted summons; the support summon is exempt.",
-        jp: "バハムート・オメガ・Destroyer・Celestial武器は各1本、終末の神器とドラゴニックウェポンは合わせて1本まで。同じキャラの別バージョンや制限のある召喚石の重複も解除します。サポート召喚石は対象外です。"
+        en: "Limits Bahamut, Ultima, Destroyer, and Celestial weapons to one each, Dark Opus/Draconic to one total, and each New World Foundation weapon to one copy. The mainhand must be a weapon type the MC's class can use. Removes duplicate character versions and restricted summons; the support summon is exempt.",
+        jp: "バハムート・オメガ・Destroyer・Celestial武器は各1本、終末の神器とドラゴニックウェポンは合わせて1本、新世界の礎の武器は同じ武器を1本まで。メイン武器は主人公のジョブの得意武器に限ります。同じキャラの別バージョンや制限のある召喚石の重複も解除します。サポート召喚石は対象外です。"
+    };
+    const statsHelpButton = popup.querySelector("#grid-stats-help");
+    const statsHelpText = {
+        en: "Grid stats are recalculated whenever the grid changes, which may affect performance.",
+        jp: "編成ステータスは編成を変更するたびに再計算されるため、動作が重くなる場合があります。"
     };
     document.body.append(popup);
-    let tooltip;
-    if (typeof tippy === "function") {
-        tooltip = tippy(helpButton, { theme: "grid", maxWidth: 260 });
+    const helps = [
+        { button: helpButton, text: helpText, label: { en: "About Enforce Possible Grid", jp: "編成制限について" } },
+        { button: statsHelpButton, text: statsHelpText, label: { en: "About Grid Stats", jp: "編成ステータスについて" } }
+    ];
+    for (const help of helps) {
+        if (typeof tippy === "function") help.tooltip = tippy(help.button, { theme: "grid", maxWidth: 260 });
+        help.button.onkeydown = (e) => {
+            if (e.key === "Escape" && help.tooltip) help.tooltip.hide();
+        };
     }
     const updateHelp = () => {
-        const text = helpText[jp ? "jp" : "en"];
-        helpButton.setAttribute("aria-label", jp ? "編成制限について" : "About Enforce Possible Grid");
-        if (tooltip) tooltip.setContent(text);
-        else helpButton.title = text;
+        for (const { button, text, label, tooltip } of helps) {
+            button.setAttribute("aria-label", label[jp ? "jp" : "en"]);
+            if (tooltip) tooltip.setContent(text[jp ? "jp" : "en"]);
+            else button.title = text[jp ? "jp" : "en"];
+        }
     };
     updateHelp();
-    helpButton.onkeydown = (e) => {
-        if (e.key === "Escape" && tooltip) tooltip.hide();
-    };
     popup.querySelector("#lang-select").onchange = (e) => {
         toggleLang(e.target.value);
         updateHelp();
     }
     popup.querySelector("#right-side-select").onchange = (e) => {
         setRightSideContent(e.target.value);
+        statsHelpButton.hidden = e.target.value !== "stats";
     }
     popup.querySelector("#possible-grid-toggle").onchange = (e) => {
         enforcePossibleGrid = e.target.checked;
@@ -908,7 +942,7 @@ function showHelpPopup() {
         scheduleGridStatsUpdate();
     }
     popup.querySelector("#close-popup-button").onclick = () => {
-        if (tooltip) tooltip.destroy();
+        helps.forEach(help => help.tooltip?.destroy());
         popup.remove();
     }
 }
@@ -925,9 +959,14 @@ function gridInputClick(event, sort = true, button = null) {
     if (!cat) cat = button.parentElement.dataset.options;
     let options = optionSets[cat].filter(option => {
         switch (cat) {
-            case 'weapons':
-                return filters.weapons.includes(weapons[option.metatags[0]].rarity.toLowerCase())
-                    && filters.weapons.includes(weapons[option.metatags[0]].element.toLowerCase());
+            case 'weapons': {
+                const weapon = weapons[option.metatags[0]];
+                return filters.weapons.includes(weapon.rarity.toLowerCase())
+                    && filters.weapons.includes(weapon.element.toLowerCase())
+                    // Non-elemental base entries are hidden except for Ultima weapons; imports can still use them.
+                    && (weapon.element.toLowerCase() !== "any" || weapon.series === "ultima")
+                    && (!enforcePossibleGrid || button.id !== "mh" || isAllowedMainhand(option.metatags[0]));
+            }
             case 'characters':
                 return filters.characters.includes(characters[option.metatags[0]].rarity.toLowerCase())
                     && filters.characters.includes(characters[option.metatags[0]].element.toLowerCase());
@@ -1148,6 +1187,8 @@ function possibleGridKey(optionSet, id) {
         const series = weapons[id]?.series;
         if (series === "dark opus" || series === "draconic") return "opus-draconic";
         if (["bahamut", "ultima", "destroyer", "celestial"].includes(series)) return series;
+        // Each New World Foundation weapon is limited to one copy.
+        if (series === "newworld") return `newworld:${weapons[id].pageName}`;
     }
     if (optionSet === "characters") {
         const charid = characters[id]?.charid;
@@ -1192,7 +1233,26 @@ function removeGridConflicts(button, optionSet, id) {
     return selections;
 }
 
+// The MC class's weapon proficiencies (lowercase), or null when no class is selected.
+function mcWeaponTypes() {
+    const job = classes?.[document.querySelector("#mc")?.dataset?.itemId];
+    return Array.isArray(job?.weapons) ? job.weapons.map(type => String(type).toLowerCase()) : null;
+}
+
+// With Enforce Possible Grid, the mainhand must be a weapon type the MC class can use (any type without a class).
+function isAllowedMainhand(weaponId) {
+    const types = mcWeaponTypes();
+    return !types || types.includes(weapons[weaponId]?.type?.toLowerCase());
+}
+
+function removeInvalidMainhand() {
+    if (!enforcePossibleGrid) return;
+    const mainhand = document.querySelector("#mh");
+    if (mainhand?.dataset?.itemId && !isAllowedMainhand(mainhand.dataset.itemId)) gridInputContextMenu(null, mainhand, true);
+}
+
 function removeExistingGridConflicts() {
+    removeInvalidMainhand();
     const seen = new Map();
     for (const button of document.querySelectorAll('.grid-input[data-options="weapons"], .grid-input[data-options="characters"], .grid-input[data-options="summons"]')) {
         if (!button.dataset.itemId || button.id === "s-support") continue;
@@ -1313,6 +1373,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
         teamData[button.id] = selectedOption.label;
     }
     if (optionSet === "weapons" && selections.length) restoreWeaponSkills(button, selections);
+    if (optionSet === "classes" || (optionSet === "weapons" && button.id === "mh")) removeInvalidMainhand();
     scheduleGridStatsUpdate();
 }
 

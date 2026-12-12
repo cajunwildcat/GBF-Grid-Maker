@@ -70,6 +70,39 @@ function opusRevelation(selection, capStat, capValue, extras) {
 // Bonus DMG from weapon skills (e.g. Deathstrike) is one "passive a echo" source: every such stat adds together, and the
 // total competes with other passive A echoes such as Deceitful Fallacy. Tag every weapon skill "bonus dmg" stat with it.
 const weaponBonusDmg = { mutualHighest: "passive a echo", mutualHighestGroup: "weapon skill bonus dmg" };
+// Sephira weapon skills, named after their element. Soul (HP) and Tek (crit rate) apply only in Arcarum. Maxi grants
+// 20 Arcarum DMG cap, which copies of the same element do not stack, and from SL20 also 5 DMG cap everywhere.
+// Militis weapons' Sephira Manus <Latin element> grants 6 DA and TA, or 60 in Arcarum. Sephira Salire grants 3 N.A. DMG cap
+// and enmity (coefficient 15); in Arcarum, 10 N.A. DMG cap, enmity (coefficient 40) and 40 HP DMG (as Bloodshed).
+function sephiraSkills() {
+    const inArcarum = value => ({ arcarum }) => arcarum ? value : 0;
+    const latinNames = { Fire: "Ignis", Water: "Aquae", Earth: "Terra", Wind: "Ventus", Light: "Lux", Dark: "Tenebris" };
+    const result = {};
+    for (const element of ["Fire", "Water", "Earth", "Wind", "Light", "Dark"]) {
+        const affects = `element:${element.toLowerCase()}`;
+        const arcarumCap = { value: inArcarum(20), statName: "dmg cap (arc)", affects, mutualHighest: "sephira maxi" };
+        result[`Sephira Maxi-${element}`] = { 10: [arcarumCap], 15: [arcarumCap], 20: [arcarumCap, { value: 5, statName: "dmg cap", affects }] };
+        result[`Sephira ${element}soul`] = { 10: [{ value: inArcarum(15), statName: "hp", affects }], 15: [{ value: inArcarum(18), statName: "hp", affects }] };
+        result[`Sephira Manus ${latinNames[element]}`] = ["da", "ta"].map(statName => ({ value: ({ arcarum }) => arcarum ? 60 : 6, statName, affects }));
+        result[`Sephira Salire ${latinNames[element]}`] = [
+            { value: ({ arcarum }) => arcarum ? 10 : 3, statName: "na dmg cap", affects },
+            { value: ({ hp, arcarum }) => EnmityFormula(hp, arcarum ? 40 : 15), statName: "enmity", affects },
+            { value: inArcarum(40), statName: "hp dmg", affects }
+        ];
+        result[`Sephira ${element}-Tek`] = { 10: [{ value: inArcarum(20), statName: "crit", affects }], 15: [{ value: inArcarum(30), statName: "crit", affects }] };
+    }
+    return result;
+}
+// New World Foundation first skills are massive EX Might for the weapon's element. They upgrade at SL15 (4★) instead of having
+// an upgraded name: before that they apply only as the mainhand. Their secondary effects are not added yet, except
+// Emperor-Judgement's Awakening (Melody of Judgement), which also grants 30 earth DMG reduction.
+function newWorldFirstSkills(names) {
+    const stats = (name, value, mainhandOnly) => [
+        { value, statName: "ex might", affects: "<element>" },
+        ...(name === "Emperor-Judgement's Awakening" ? [{ value: 30, statName: "earth reduction", affects: "<element>" }] : [])
+    ].map(stat => mainhandOnly ? { ...stat, requiresWeaponSlot: "mh" } : stat);
+    return Object.fromEntries(names.map(name => [name, { 10: stats(name, 18, true), 15: stats(name, 23), 20: stats(name, 25.5) }]));
+}
 // Divine Ruination/Honing/Fathoms: 40 EX Might and 7 DMG cap plus their own stats, all requiring a 280% elemental aura.
 function opusDivineSkill(extras) {
     return [["ex might", 40], ["dmg cap", 7], ...extras].map(([statName, value]) => ({ value, statName, affects: "all", requiresAura: true }));
@@ -166,7 +199,6 @@ const gridSkillCaps = {
     "odious enmity": { cap: 800, sortOrder: 9 },
     "ex might": { cap: Number.POSITIVE_INFINITY, sortOrder: 10 },
     "ex might (sp)": { cap: 80, sortOrder: 11 },
-    "ex enmity": { cap: 800, sortOrder: 12 },
     "ele atk (prog)": { cap: 75, sortOrder: 13 },
     "da": { cap: 75, sortOrder: 14 },
     "ta": { cap: 75, sortOrder: 15 },
@@ -1306,6 +1338,10 @@ const weaponSkillData = {
         10: [{ value: 18, statName: "ex might", affects: "all" }, { value: 12, statName: "hp", affects: "all" }],
         15: [{ value: 23, statName: "ex might", affects: "all" }, { value: 14.5, statName: "hp", affects: "all" }]
     },
+    ...sephiraSkills(),
+    ...newWorldFirstSkills(["Empress-Justice's Virtue", "Lovers-Death's Demise", "Fool-Hanged Man's Perseverance", "Magician-Tower's Calamity",
+        "Hermit-Temperance's Accord", "Chariot-Star's Wish", "Strength-Devil's Seduction", "High Priestess-Moon's Bewitching",
+        "Emperor-Judgement's Awakening", "Hierophant-Sun's Blessing"]),
     "Sephirath Haton": [
         { value: 8, statName: "na dmg amp", affects: "weapon:staff" }, { value: 8, statName: "na dmg amp", affects: "weapon:axe" }
     ],

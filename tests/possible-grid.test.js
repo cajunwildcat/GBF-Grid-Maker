@@ -99,8 +99,12 @@ function createGrid() {
             d1: { series: "draconic" }, p1: { series: "draconicprovenance" },
             x1: { series: "destroyer" }, x2: { series: "destroyer" },
             celestial1: { series: "celestial" }, celestial2: { series: "celestial" },
-            normal: { series: "omega" }
+            normal: { series: "omega" },
+            justice1: { series: "newworld", pageName: "Rise of Justice" }, justice2: { series: "newworld", pageName: "Rise of Justice" },
+            moon: { series: "newworld", pageName: "Reflection of The Moon" },
+            sabre: { series: "omega", type: "sabre" }, bow: { series: "omega", type: "bow" }
         };
+        classes = { fighter: { weapons: ["Sabre", "Axe"] } };
         characters = {
             c1: { charid: 42, element: "fire", weapon: [], race: [] },
             c2: { charid: 42, element: "water", weapon: [], race: [] },
@@ -501,14 +505,10 @@ test("Popper loads before the Tippy bundle", () => {
     }
 });
 
-test("settings help tooltip follows the selected language and is destroyed on close", () => {
+test("settings help tooltips follow the selected language and are destroyed on close", () => {
     const grid = createGrid();
     const controls = new Map();
-    const tooltip = {
-        setContent(text) { this.content = text; },
-        hide() { this.hidden = true; },
-        destroy() { this.destroyed = true; }
-    };
+    const tooltips = new Map();
     let popup;
     grid.context.document.createElement = () => {
         popup = {
@@ -528,21 +528,102 @@ test("settings help tooltip follows the selected language and is destroyed on cl
     };
     grid.context.document.body = { append() {} };
     grid.context.tippy = (button, options) => {
-        assert.equal(button, controls.get("#possible-grid-help"));
         assert.equal(options.theme, "grid");
+        const tooltip = {
+            setContent(text) { this.content = text; },
+            hide() { this.hidden = true; },
+            destroy() { this.destroyed = true; }
+        };
+        tooltips.set(button, tooltip);
         return tooltip;
     };
-    grid.run("showHelpPopup()");
+    grid.run("rightSideContent = 'wiki'; showHelpPopup()");
+    const possibleHelp = controls.get("#possible-grid-help");
+    const statsHelp = controls.get("#grid-stats-help");
+    const tooltip = tooltips.get(possibleHelp);
+    const statsTooltip = tooltips.get(statsHelp);
     assert.match(popup.innerHTML, /<button type="button" class="setting-help" id="possible-grid-help">\?<\/button>/);
+    assert.match(popup.innerHTML, /id="grid-stats-help" hidden>/);
     assert.match(tooltip.content, /support summon is exempt/i);
     assert.match(tooltip.content, /Dark Opus\/Draconic/);
-    assert.equal(controls.get("#possible-grid-help")["aria-label"], "About Enforce Possible Grid");
-    controls.get("#possible-grid-help").onkeydown({ key: "Escape" });
+    assert.match(statsTooltip.content, /performance/);
+    assert.equal(possibleHelp["aria-label"], "About Enforce Possible Grid");
+    possibleHelp.onkeydown({ key: "Escape" });
     assert.equal(tooltip.hidden, true);
+
+    grid.context.setRightSideContent = () => {};
+    controls.get("#right-side-select").onchange({ target: { value: "stats" } });
+    assert.equal(statsHelp.hidden, false);
+    controls.get("#right-side-select").onchange({ target: { value: "none" } });
+    assert.equal(statsHelp.hidden, true);
+
     controls.get("#lang-select").onchange({ target: { value: "jp" } });
     assert.match(tooltip.content, /サポート召喚石/);
-    assert.equal(controls.get("#possible-grid-help")["aria-label"], "編成制限について");
+    assert.match(statsTooltip.content, /動作が重く/);
+    assert.equal(possibleHelp["aria-label"], "編成制限について");
+    assert.equal(statsHelp["aria-label"], "編成ステータスについて");
     controls.get("#close-popup-button").onclick();
     assert.equal(tooltip.destroyed, true);
+    assert.equal(statsTooltip.destroyed, true);
     assert.equal(popup.removed, true);
+});
+
+test("each New World Foundation weapon is limited to one copy", () => {
+    const grid = createGrid();
+    const a = grid.slot("wp1", "weapons");
+    const b = grid.slot("wp2", "weapons");
+    const c = grid.slot("wp3", "weapons");
+    grid.run("enforcePossibleGrid = true");
+    grid.set(a, "justice1");
+    grid.set(b, "moon");
+    grid.set(c, "justice2");
+    assert.equal(a.dataset.itemId, "");
+    assert.equal(b.dataset.itemId, "moon");
+    assert.equal(c.dataset.itemId, "justice2");
+});
+
+test("the mainhand must match the MC class's weapon types while enforcing", () => {
+    const grid = createGrid();
+    const mc = grid.slot("mc", "classes");
+    const mh = grid.slot("mh", "weapons");
+    grid.run("enforcePossibleGrid = true");
+    grid.set(mh, "bow");
+    assert.equal(mh.dataset.itemId, "bow");
+    grid.set(mc, "fighter", "Fighter");
+    assert.equal(mh.dataset.itemId, "");
+    grid.set(mh, "bow");
+    assert.equal(mh.dataset.itemId, "");
+    grid.set(mh, "sabre");
+    assert.equal(mh.dataset.itemId, "sabre");
+
+    grid.context.button = mh;
+    grid.run(`
+        for (const id of ["sabre", "bow"]) Object.assign(weapons[id], { rarity: "SSR", element: "fire" });
+        filters.weapons = ["ssr", "fire"];
+        wOptions.push({ label: "Sabre", metatags: ["sabre"] }, { label: "Bow", metatags: ["bow"] });
+        dropdown = { style: { display: "none" } };
+        showDropdown = (event, options) => { currentOptions = options; };
+        gridInputClick({ target: button, preventDefault() {}, stopPropagation() {} });
+    `);
+    assert.deepEqual(Array.from(grid.run("currentOptions"), option => option.label), ["Sabre"]);
+    grid.run("enforcePossibleGrid = false; gridInputClick({ target: button, preventDefault() {}, stopPropagation() {} })");
+    assert.deepEqual(Array.from(grid.run("currentOptions"), option => option.label), ["Bow", "Sabre"]);
+});
+
+test("weapon searches hide non-elemental versions except Ultima weapons", () => {
+    const grid = createGrid();
+    const weapon = grid.slot("wp1", "weapons");
+    grid.context.button = weapon;
+    grid.run(`
+        weapons.ccwAny = { series: "ccw", rarity: "SSR", element: "any" };
+        weapons.ccwFire = { series: "ccw", rarity: "SSR", element: "fire" };
+        weapons.ultimaAny = { series: "ultima", rarity: "SSR", element: "any" };
+        filters.weapons = ["any"];
+        wOptions.push({ label: "CCW", metatags: ["ccwAny"] }, { label: "CCW (Fire)", metatags: ["ccwFire"] }, { label: "Ultima", metatags: ["ultimaAny"] });
+        filters.weapons = ["any", "ssr", "fire"];
+        dropdown = { style: { display: "none" } };
+        showDropdown = (event, options) => { currentOptions = options; };
+        gridInputClick({ target: button, preventDefault() {}, stopPropagation() {} });
+    `);
+    assert.deepEqual(Array.from(grid.run("currentOptions"), option => option.label), ["CCW (Fire)", "Ultima"]);
 });
