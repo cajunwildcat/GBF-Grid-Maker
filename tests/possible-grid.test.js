@@ -100,6 +100,8 @@ function createGrid() {
             x1: { series: "destroyer" }, x2: { series: "destroyer" },
             celestial1: { series: "celestial" }, celestial2: { series: "celestial" },
             normal: { series: "omega" },
+            baihu: { series: "beast", pageName: "Baihu Claw" }, baihuMalus: { series: "beast", pageName: "Baihu Claw Malus" },
+            zhuqueRegus: { series: "beast", pageName: "Ray of Zhuque Regus" }, qilin: { series: "beast", pageName: "Qilin Bow" }, qilin2: { series: "beast", pageName: "Qilin Bow" },
             justice1: { series: "newworld", pageName: "Rise of Justice" }, justice2: { series: "newworld", pageName: "Rise of Justice" },
             moon: { series: "newworld", pageName: "Reflection of The Moon" },
             sabre: { series: "omega", type: "sabre" }, bow: { series: "omega", type: "bow" }
@@ -545,7 +547,9 @@ test("settings help tooltips follow the selected language and are destroyed on c
     assert.match(popup.innerHTML, /<button type="button" class="setting-help" id="possible-grid-help">\?<\/button>/);
     assert.match(popup.innerHTML, /id="grid-stats-help" hidden>/);
     assert.match(tooltip.content, /support summon is exempt/i);
-    assert.match(tooltip.content, /Dark Opus\/Draconic/);
+    assert.match(tooltip.content, /^<ul class="setting-help-list"><li>/);
+    assert.match(tooltip.content, /<li>Dark Opus and Draconic weapons: one in total<\/li>/);
+    assert.match(tooltip.content, /Cipher beast weapons/);
     assert.match(statsTooltip.content, /performance/);
     assert.equal(possibleHelp["aria-label"], "About Enforce Possible Grid");
     possibleHelp.onkeydown({ key: "Escape" });
@@ -626,4 +630,21 @@ test("weapon searches hide non-elemental versions except Ultima weapons", () => 
         gridInputClick({ target: button, preventDefault() {}, stopPropagation() {} });
     `);
     assert.deepEqual(Array.from(grid.run("currentOptions"), option => option.label), ["CCW (Fire)", "Ultima"]);
+});
+
+test("each cipher beast weapon family is limited to one weapon", () => {
+    const grid = createGrid();
+    const [a, b, c, d, e] = ["wp1", "wp2", "wp3", "wp4", "wp5"].map(id => grid.slot(id, "weapons"));
+    grid.run("enforcePossibleGrid = true");
+    grid.set(a, "baihu");
+    grid.set(b, "zhuqueRegus");
+    grid.set(c, "baihuMalus");
+    grid.set(d, "qilin");
+    grid.set(e, "qilin2");
+    assert.equal(a.dataset.itemId, "");
+    assert.equal(b.dataset.itemId, "zhuqueRegus");
+    assert.equal(c.dataset.itemId, "baihuMalus");
+    // Other beast weapons are not restricted.
+    assert.equal(d.dataset.itemId, "qilin");
+    assert.equal(e.dataset.itemId, "qilin2");
 });

@@ -14,14 +14,15 @@ function getSkillLevelStats(levels, skillLevel) {
     return levels?.[skillLevel] ?? null;
 }
 
-function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
+function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit = false) {
     if (!enableCalcs) return;
     const partySlot = charSlot === "mc" ? 1 : /^char\d+$/.test(charSlot) ? Number(charSlot.slice(4)) + 1 : undefined;
     let skillInfo = {
         hp: hp,
         turn: turn,
         arcarum: arcarum,
-        weapons: calcData.weaps
+        weapons: calcData.weaps,
+        mc: calcData.mc
     }
     let char = calcData.chars[charSlot];
     let wSkills = calcData.wSkills.filter(s =>
@@ -53,12 +54,17 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false) {
         if (typeof (s.value) == "function") {
             // affects may also be a list of tags (e.g. World awakenings)
             const element = typeof s.affects === "string" && s.affects.startsWith("element:") ? s.affects.slice(8) : undefined;
-            s.value = s.value({ ...skillInfo, element, weaponSlot: s.addedBy, omegaPrefix: s.omegaPrefix });
+            s.value = s.value({ ...skillInfo, element, weaponSlot: s.addedBy, omegaPrefix: s.omegaPrefix, tabooPrefix: s.tabooPrefix });
         }
         if (s.boostedBy) s.value = s.value + (s.value * (auraBoosts[s.boostedBy] || 0)) / 100;
         if (s.maxValue !== undefined) s.value = Math.min(s.value, s.maxValue);
         return s;
     });
+
+    // Stats marked requiresCrit apply only to guaranteed critical hits: 100% from the other grid "crit" stats or, separately,
+    // from the "crit (sp)" stats (the two are not added together), or a crit buff.
+    const critTotal = statName => wSkills.filter(s => !s.requiresCrit && s.statName === statName).reduce((sum, s) => sum + s.value, 0);
+    if (!buffCrit && critTotal("crit") < 100 && critTotal("crit (sp)") < 100) wSkills = wSkills.filter(s => !s.requiresCrit);
 
     // Mutual-highest stats: of the sources sharing a mutualHighest category, only the highest applies. Stats with the same
     // mutualHighestGroup add together and compete as one source; any other stat is a source of its own.
@@ -181,6 +187,7 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
     const skillNameParts = skillName.trim().split(/\s+/);
     const odiousBoost = Object.keys(odiousMods).find(prefix => skillName.startsWith(`${prefix} `));
     const elementSuffix = /^(Draconic|Destroyer|Dark Opus) /.test(skillName) ? null : skillName.trim().match(/^(.+?):\s*(fire|water|earth|wind|light|dark)$/i);
+    const positional = skillName.match(/^(\S+'s) (First|Second|Third|Fourth) (\w+)$/);
     const opusThirdSelection = skillName.match(/^Dark Opus 3:(\w+):(fire|water|earth|wind|light|dark):(omega|optimus)$/);
     const destroyerSelection = skillName.match(/^Destroyer 3:(auto|skill|ca):(fire|water|earth|wind|light|dark)(:II)?$/);
     const draconicSelection = skillName.match(/^Draconic ([23]):([\w-]+):(fire|water|earth|wind|light|dark)$/);
@@ -263,8 +270,28 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
     else if (/^(Sword|Dagger|Spear|Axe|Staff|Gun|Gauntlet|Bow|Harp|Katana)(?:'s)? Wrath$/.test(skillName)) {
         push(weaponSkillData.wrath.unboosted);
     }
+    //beast weapons' positional skills, e.g. "Inferno's Second Insignia", for the ally in that party position
+    else if (positional && optimusMods[positional[1]] && Object.hasOwn(weaponSkillData.positional, `${positional[2]} ${positional[3]}`.toLowerCase())) {
+        const [, boost, position, family] = positional;
+        const affectsSlot = { First: 1, Second: 2, Third: 3, Fourth: 4 }[position];
+        const stats = getSkillLevelStats(weaponSkillData.positional[`${position} ${family}`.toLowerCase()], skillLevel);
+        push(stats?.map(stat => ({ ...stat, affectsSlot })), { element: optimusMods[boost].element.toLowerCase(), boost });
+    }
+    //standardized event weapon first skills, e.g. "Armed Blaze"
+    else if (skillNameParts.length === 2 && Object.hasOwn(weaponSkillData["event weapon"], skillNameParts[0]) && Object.hasOwn(eventWeaponElements, skillNameParts[1])) {
+        push(getSkillLevelStats(weaponSkillData["event weapon"][skillNameParts[0]], skillLevel), { element: eventWeaponElements[skillNameParts[1]] });
+    }
+    else if (skillNameParts.length === 2 && skillNameParts[0] === "Fortified") {
+        push(weaponSkillData.fortified);
+    }
     else if (skillNameParts.length === 2 && skillNameParts[1] === "Vivification" && Object.hasOwn(vivificationMods, skillNameParts[0])) {
         push(weaponSkillData.vivification.map(stat => ({ ...stat, omegaPrefix: vivificationMods[skillNameParts[0]] })));
+    }
+    //odious count skills, e.g. "Doomfire's Vitiation", counting weapons with "Taboo Doomfire's" skills
+    else if (skillNameParts.length === 2 && ["Vitiation", "Execration", "Guile"].includes(skillNameParts[1]) && Object.hasOwn(odiousMods, `Taboo ${skillNameParts[0]}`)) {
+        const tabooPrefix = `Taboo ${skillNameParts[0]}`;
+        push(weaponSkillData[skillNameParts[1].toLowerCase()].map(stat => ({ ...stat, tabooPrefix })),
+            { element: odiousMods[tabooPrefix].toLowerCase(), ...(skillNameParts[1] === "Guile" ? { boost: tabooPrefix } : {}) });
     }
     //odious skills
     else if (odiousBoost) {

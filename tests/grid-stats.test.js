@@ -41,7 +41,7 @@ function createGrid() {
         querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     }
     const elements = {};
-    for (const id of ["wiki-controls", "grid-stats", "grid-stats-turn", "grid-stats-arcarum", "grid-stats-table", "mc", "char1", "char2", "char3", "mh",
+    for (const id of ["wiki-controls", "grid-stats", "grid-stats-turn", "grid-stats-arcarum", "grid-stats-buff-crit", "grid-stats-table", "mc", "char1", "char2", "char3", "mh",
         ...Array.from({ length: 12 }, (_, i) => `wp${i + 1}`),
         "s-main", "s-support", "s1", "s2", "s3", "s4", "s-sub1", "s-sub2"]) {
         elements[id] = new Element();
@@ -384,6 +384,23 @@ test("the Arcarum checkbox recalculates every party member with the arcarum inpu
     grid.run("renderGridStats()");
     assert.equal(arcarum.checked, true);
     assert.equal(row().children[1].textContent, "30");
+});
+
+test("the Buff Crit checkbox enables crit-only stats for every party member", () => {
+    const grid = createGrid();
+    grid.run(`
+        weaponSkillData["Test Crit"] = [{ statName: "dmg supp", affects: "all", value: 20000, requiresCrit: true }];
+        weapons.sword.skill1 = { name: "Test Crit", lvl: 0 };
+        renderGridStats();
+    `);
+    const table = grid.elements["grid-stats-table"];
+    const buffCrit = grid.elements["grid-stats-buff-crit"];
+    const row = () => table.children[1].children.find(entry => entry.children[0].textContent === "dmg supp");
+    assert.equal(row(), undefined);
+    buffCrit.checked = true;
+    buffCrit.onchange();
+    grid.flushTimers();
+    assert.deepEqual(row().children.slice(1).map(cell => cell.textContent), ["20,000", "20,000", "20,000", undefined]);
 });
 
 test("Arcarum hides the support summon and excludes its aura until turned off", () => {

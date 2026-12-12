@@ -10,6 +10,7 @@ const elements = { "fire": 1, "water": 2, "earth": 3, "wind": 4, "light": 5, "da
 const weaponTypes = { "sabre": 1, "dagger": 2, "spear": 3, "axe": 4, "staff": 5, "gun": 6, "melee": 7, "bow": 8, "harp": 9, "katana": 10 };
 const worldHarps = [1040815000, 1040815100, 1040815200, 1040815300, 1040815400];
 const beastSummons = [2040376000, 2040377000, 2040378000, 2040379000, 2040449000, 2040450000];
+const cipherBeastWeapons = ["Baihu Claw", "Qinglong Spear", "Ray of Zhuque", "Xuanwu Mace"];
 const auxClasses = ["Gladiator", "Chrysaor", "Iatromantis", "Street King", "Viking"];
 let teamData = {};
 let characters, summons, weapons, abilities, classes, minos, shields, bullets;
@@ -29,6 +30,8 @@ let gridStatsHP = { mc: 100, char1: 100, char2: 100, char3: 100 };
 let gridStatsTurn = 1;
 // Whether grid stats assume an Arcarum battle (enables Arcarum-only skills such as Sephira).
 let gridStatsArcarum = false;
+// Whether a crit buff guarantees critical hits, enabling crit-only stats regardless of the grid's crit rate.
+let gridStatsBuffCrit = false;
 let gridStatsInputTimer = null;
 let djeeta = true;
 let enforcePossibleGrid = false;
@@ -696,13 +699,19 @@ function renderGridStats() {
     calcData.sSkills = [];
     calcData.chars = {};
     calcData.weaps = [];
+    // The MC's class, for skills that depend on it (e.g. Trituration as an auxiliary weapon).
+    const mcClass = classes?.[document.querySelector("#mc")?.dataset?.itemId];
+    calcData.mc = {
+        auxiliary: auxClasses.includes(teamData.mc),
+        weaponTypes: Array.isArray(mcClass?.weapons) ? mcClass.weapons.map(type => String(type).toLowerCase()) : []
+    };
     for (const slot of ["mh", ...Array.from({ length: 12 }, (_, i) => `wp${i + 1}`)]) {
         const button = document.querySelector(`#${slot}`);
         const weapon = weapons?.[button.dataset.itemId];
         if (!weapon) continue;
         const level = uncapLevels[teamData[`${slot}Trans`] ?? teamData[`${slot}Uncap`]] ?? 250;
         const skills = getCalcSkills(weapon, level);
-        calcData.weaps.push({ slot, id: button.dataset.itemId, type: weapon.type, skills });
+        calcData.weaps.push({ slot, id: button.dataset.itemId, type: weapon.type, element: weapon.element, series: weapon.series, skills });
         for (const skill of skills) {
             addWeaponSkillCalcData(skill, slot);
         }
@@ -735,7 +744,7 @@ function renderGridStats() {
                 tags: [`element:${char.element}`, ...char.weapon.map(w => `weapon:${w}`), ...char.race.map(r => `race:${r}`)].map(tag => tag.toLowerCase())
             };
         }
-        return { button, stats: calcCharStats(slot, gridStatsHP[slot], gridStatsTurn, gridStatsArcarum) };
+        return { button, stats: calcCharStats(slot, gridStatsHP[slot], gridStatsTurn, gridStatsArcarum, gridStatsBuffCrit) };
     });
 
     const table = document.querySelector("#grid-stats-table");
@@ -753,7 +762,7 @@ function renderGridStats() {
         clearTimeout(gridStatsInputTimer);
         gridStatsInputTimer = setTimeout(() => {
             dirtySlots.forEach(index => {
-                if (columns[index]) columns[index].stats = calcCharStats(slots[index], gridStatsHP[slots[index]], gridStatsTurn, gridStatsArcarum);
+                if (columns[index]) columns[index].stats = calcCharStats(slots[index], gridStatsHP[slots[index]], gridStatsTurn, gridStatsArcarum, gridStatsBuffCrit);
             });
             dirtySlots.clear();
             gridStatsInputTimer = null;
@@ -769,6 +778,13 @@ function renderGridStats() {
         scheduleInputUpdate();
     };
     turnInput.oninput = () => updateTurn(turnInput.valueAsNumber);
+    const buffCritInput = document.querySelector("#grid-stats-buff-crit");
+    buffCritInput.checked = gridStatsBuffCrit;
+    buffCritInput.onchange = () => {
+        gridStatsBuffCrit = buffCritInput.checked;
+        columns.forEach((column, i) => { if (column) dirtySlots.add(i); });
+        scheduleInputUpdate();
+    };
     const arcarumInput = document.querySelector("#grid-stats-arcarum");
     arcarumInput.checked = gridStatsArcarum;
     arcarumInput.onchange = () => {
@@ -893,10 +909,29 @@ function showHelpPopup() {
         e.innerHTML = e.dataset[`${jp ? "jp" : "en"}label`];
     });
     const helpButton = popup.querySelector("#possible-grid-help");
+    // A help text is a string or a list of points, shown as a bulleted list.
     const helpText = {
-        en: "Limits Bahamut, Ultima, Destroyer, and Celestial weapons to one each, Dark Opus/Draconic to one total, and each New World Foundation weapon to one copy. The mainhand must be a weapon type the MC's class can use. Removes duplicate character versions and restricted summons; the support summon is exempt.",
-        jp: "バハムート・オメガ・Destroyer・Celestial武器は各1本、終末の神器とドラゴニックウェポンは合わせて1本、新世界の礎の武器は同じ武器を1本まで。メイン武器は主人公のジョブの得意武器に限ります。同じキャラの別バージョンや制限のある召喚石の重複も解除します。サポート召喚石は対象外です。"
+        en: [
+            "Bahamut, Ultima, Destroyer, and Celestial weapons: one each",
+            "Dark Opus and Draconic weapons: one in total",
+            "New World Foundation weapons: one copy of each",
+            "Cipher beast weapons (e.g. Baihu Claw and its Regus, Pontus, and Malus versions): one of each",
+            "Mainhand: only weapon types the MC's class can use",
+            "Characters: one version of each",
+            "Restricted summons: no duplicates; the support summon is exempt"
+        ],
+        jp: [
+            "バハムート・オメガ・Destroyer・Celestial武器：各1本",
+            "終末の神器・ドラゴニックウェポン：合わせて1本",
+            "新世界の礎の武器：同じ武器は1本",
+            "四象の武器（例：白虎咆拳と白虎咆拳・王／・覇／・邪）：各系統1本",
+            "メイン武器：主人公のジョブの得意武器のみ",
+            "キャラ：同じキャラの別バージョンは1人",
+            "制限のある召喚石：重複不可（サポート召喚石は対象外）"
+        ]
     };
+    const helpHTML = text => Array.isArray(text) ? `<ul class="setting-help-list">${text.map(item => `<li>${item}</li>`).join("")}</ul>` : text;
+    const helpTitle = text => Array.isArray(text) ? text.map(item => `• ${item}`).join("\n") : text;
     const statsHelpButton = popup.querySelector("#grid-stats-help");
     const statsHelpText = {
         en: "Grid stats are recalculated whenever the grid changes, which may affect performance.",
@@ -908,7 +943,7 @@ function showHelpPopup() {
         { button: statsHelpButton, text: statsHelpText, label: { en: "About Grid Stats", jp: "編成ステータスについて" } }
     ];
     for (const help of helps) {
-        if (typeof tippy === "function") help.tooltip = tippy(help.button, { theme: "grid", maxWidth: 260 });
+        if (typeof tippy === "function") help.tooltip = tippy(help.button, { theme: "grid", maxWidth: 320, allowHTML: true });
         help.button.onkeydown = (e) => {
             if (e.key === "Escape" && help.tooltip) help.tooltip.hide();
         };
@@ -916,8 +951,8 @@ function showHelpPopup() {
     const updateHelp = () => {
         for (const { button, text, label, tooltip } of helps) {
             button.setAttribute("aria-label", label[jp ? "jp" : "en"]);
-            if (tooltip) tooltip.setContent(text[jp ? "jp" : "en"]);
-            else button.title = text[jp ? "jp" : "en"];
+            if (tooltip) tooltip.setContent(helpHTML(text[jp ? "jp" : "en"]));
+            else button.title = helpTitle(text[jp ? "jp" : "en"]);
         }
     };
     updateHelp();
@@ -1189,6 +1224,9 @@ function possibleGridKey(optionSet, id) {
         if (["bahamut", "ultima", "destroyer", "celestial"].includes(series)) return series;
         // Each New World Foundation weapon is limited to one copy.
         if (series === "newworld") return `newworld:${weapons[id].pageName}`;
+        // Cipher beast weapons: a base weapon and its Regus, Pontus and Malus versions are limited to one in total.
+        const cipherBase = weapons[id]?.pageName?.replace(/ (Regus|Pontus|Malus)$/, "");
+        if (series === "beast" && cipherBeastWeapons.includes(cipherBase)) return `cipher:${cipherBase}`;
     }
     if (optionSet === "characters") {
         const charid = characters[id]?.charid;

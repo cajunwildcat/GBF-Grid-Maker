@@ -511,3 +511,237 @@ test("New World Foundation first skills are mainhand-only until SL15", () => {
     assert.equal(calculator.warnings, 0);
     assert.equal(vm.runInContext(`calcCharStats("char1")[0].value`, calculator.context), 18 + 23);
 });
+
+test("crit-only stats need a 100% grid crit rate or a crit buff", () => {
+    const calculator = createCalculator();
+    const calculate = (buffCrit = false) => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars.char1 = { tags: ["element:dark"] };
+        JSON.stringify(calcCharStats("char1", 100, 1, false, ${buffCrit}).map(({ statName, value }) => [statName, value]));
+    `, calculator.context)));
+    calculator.addSkill("Graphite Craft");
+    calculator.addSkill("Graphite Impulse");
+    assert.equal(calculator.warnings, 0);
+    assert.deepEqual(calculate(), {});
+    assert.deepEqual(calculate(true), { "dmg cap (sp)": 10, "dmg supp": 70000 });
+
+    // crit and crit (sp) are not combined, but either reaching 100 activates crit-only stats.
+    vm.runInContext(`
+        calcData.wSkills.push({ value: 60, statName: "crit", affects: "all", addedBy: "wp2", frame: "grid" });
+        calcData.wSkills.push({ value: 70, statName: "crit (sp)", affects: "all", addedBy: "wp3", frame: "grid" });
+    `, calculator.context);
+    assert.equal(calculate()["dmg supp"], undefined);
+    vm.runInContext(`calcData.wSkills.push({ value: 30, statName: "crit (sp)", affects: "all", addedBy: "wp4", frame: "grid" });`, calculator.context);
+    assert.equal(calculate()["dmg supp"], 70000);
+    vm.runInContext(`calcData.wSkills.pop(); calcData.wSkills.push({ value: 40, statName: "crit", affects: "all", addedBy: "wp4", frame: "grid" });`, calculator.context);
+    assert.equal(calculate()["dmg supp"], 70000);
+});
+
+test("Covenant crit supplements target their allies", () => {
+    const calculator = createCalculator();
+    const supp = tags => vm.runInContext(`
+        calcData.chars.char1 = { tags: ${JSON.stringify(tags)} };
+        calcCharStats("char1", 100, 1, false, true).find(s => s.statName === "dmg supp")?.value;
+    `, calculator.context);
+    calculator.addSkill("Azure Covenant");
+    calculator.addSkill("Deleterious Covenant");
+    assert.equal(calculator.warnings, 0);
+    assert.equal(supp(["element:water", "weapon:sabre"]), 50000);
+    assert.equal(supp(["element:water", "weapon:gun"]), 80000);
+    assert.equal(supp(["element:fire", "weapon:gun"]), 30000);
+    assert.equal(supp(["element:fire", "weapon:sabre"]), undefined);
+});
+
+test("Ancestral weapon skills scale by skill level and HP for their element", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`
+        weapons = { fire: { element: "fire" }, dark: { element: "dark" } };
+        document.querySelector("#wp1").dataset = { itemId: "fire" };
+        document.querySelector("#wp2").dataset = { itemId: "dark" };
+        teamData.wp1Uncap = "4"; teamData.wp2Uncap = "4";
+    `, calculator.context);
+    calculator.addSkill("Firestorm's Enmity", "wp1");
+    calculator.addSkill("Vermillion Covenant", "wp1");
+    calculator.addSkill("Black Covenant", "wp2");
+    assert.equal(calculator.warnings, 0);
+    const stats = (tags, hp) => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars.char1 = { tags: ${JSON.stringify(tags)} };
+        JSON.stringify(calcCharStats("char1", ${hp}).map(({ statName, value }) => [statName, value]));
+    `, calculator.context)));
+    assert.deepEqual(stats(["element:fire"], 0), { enmity: 56.25, "dmg supp": 60000 });
+    assert.deepEqual(stats(["element:fire"], 100), { enmity: 0, "dmg supp": 10000 });
+    assert.deepEqual(stats(["element:dark"], 50), { "ca dmg supp": 350000 });
+});
+
+test("Vitiation, Execration and Guile count weapons with matching Taboo skills", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`
+        calcData.weaps = [
+            { slot: "wp1", skills: [{ name: "Taboo Doomfire's Pact III" }, { name: "Doomfire's Vitiation" }] },
+            { slot: "wp2", skills: [{ name: "Taboo Doomfire's Majesty IV" }, { name: "Taboo Doomfire's Empowerment III" }] },
+            { slot: "wp3", skills: [{ name: "Taboo Allowater's Majesty IV" }] },
+            { slot: "wp4", skills: [{ name: "Doomfire's Execration" }] }
+        ];
+        calcData.sSkills = [{ value: 100, aura: "Taboo Doomfire's" }];
+        calcData.chars.char1 = { tags: ["element:fire"] };
+    `, calculator.context);
+    calculator.addSkill("Doomfire's Vitiation", "wp1");
+    calculator.addSkill("Doomfire's Execration", "wp4");
+    calculator.addSkill("Allowater's Guile", "wp3");
+    assert.equal(calculator.warnings, 0);
+    const stats = charSlot => Object.fromEntries(JSON.parse(vm.runInContext(
+        `JSON.stringify(calcCharStats("${charSlot}").map(({ statName, value }) => [statName, value]))`, calculator.context)));
+    // Two fire weapons have Taboo Doomfire's skills; the Doomfire's aura does not boost Vitiation or Execration.
+    assert.deepEqual(stats("char1"), { "ex might": 8, "dmg cap (sp)": 4, "ca dmg amp": 6, "ca dmg cap (sp)": 3 });
+    // Guile counts the one Allowater's Taboo weapon and is boosted by the Allowater's aura.
+    vm.runInContext(`
+        calcData.chars.char2 = { tags: ["element:water"] };
+        calcData.sSkills.push({ value: 100, aura: "Taboo Allowater's" });
+    `, calculator.context);
+    assert.deepEqual(stats("char2"), { "skill dmg amp": 6 });
+});
+
+test("Fortified grants DEF per weapon of its source weapon's type, up to 20 per copy", () => {
+    const calculator = createCalculator();
+    const def = count => {
+        vm.runInContext(`calcData.weaps = Array.from({ length: ${count} }, (_, i) => ({ slot: "wp" + (i + 1), id: String(i), type: i % 2 ? "Katana" : "katana", skills: [] }));
+            calcData.weaps.push({ slot: "mh", id: "x", type: "sabre", skills: [] });
+            calcData.chars.char1 = { tags: [] };`, calculator.context);
+        return vm.runInContext(`calcCharStats("char1").find(s => s.statName === "def")?.value`, calculator.context);
+    };
+    // The skill names "Blade" but counts the source weapon's type (katana).
+    calculator.addSkill("Fortified Blade");
+    assert.equal(calculator.warnings, 0);
+    assert.equal(def(3), 12);
+    assert.equal(def(7), 20);
+});
+
+test("standardized event weapon skills resolve their element and MC mainhand restriction", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`teamData.mhUncap = "3"; teamData.wp1Uncap = "3";`, calculator.context);
+    calculator.addSkill("Armed Blaze", "wp1");
+    calculator.addSkill("Willed Blaze", "wp1");
+    calculator.addSkill("Synchronized Artistry", "mh");
+    calculator.addSkill("Technical Artistry", "wp1");
+    calculator.addSkill("Covert Artistry", "mh");
+    assert.equal(calculator.warnings, 0);
+    const stats = tags => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars.char1 = { tags: ${JSON.stringify(tags)} };
+        JSON.stringify(calcCharStats("char1").map(({ statName, value }) => [statName, value]));
+    `, calculator.context)));
+    assert.deepEqual(stats(["mc", "element:fire"]), { "ex might": 15, da: 20, ta: 10, hp: 12, "ca dmg": 20 });
+    assert.deepEqual(stats(["element:fire"]), { "ex might": 15, hp: 12 });
+    assert.deepEqual(stats(["mc", "element:water"]), { da: 20, ta: 10, "ca dmg": 20 });
+});
+
+test("Memoria Azuria boosts every ally and light allies as the mainhand", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`
+        weapons = { memoria: { element: "light" } };
+        document.querySelector("#mh").dataset = { itemId: "memoria" };
+        document.querySelector("#wp1").dataset = { itemId: "memoria" };
+        teamData.mhUncap = "4";
+    `, calculator.context);
+    calculator.addSkill("Bonds of Blue", "mh");
+    calculator.addSkill("Always and Forever", "mh");
+    calculator.addSkill("Always and Forever", "wp1");
+    assert.equal(calculator.warnings, 0);
+    const stats = tags => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars.char1 = { tags: ${JSON.stringify(tags)} };
+        JSON.stringify(calcCharStats("char1").map(({ statName, value }) => [statName, value]));
+    `, calculator.context)));
+    assert.deepEqual(stats(["element:light"]), { "ex might": 18, "ca dmg cap": 10 });
+    assert.deepEqual(stats(["element:dark"]), { "ex might": 18 });
+});
+
+test("Trituration counts Militis weapons as the mainhand or a valid auxiliary weapon", () => {
+    const calculator = createCalculator();
+    const might = (slot, mc, mainhandElement = "light", militis = 1) => {
+        vm.runInContext(`
+            calcData.wSkills = [];
+            teamData[${JSON.stringify(slot + "Uncap")}] = "3"; // Militis weapons stop at 3★ (SL10)
+            calcData.sSkills = [{ value: 100, aura: "Knightcode's" }];
+            calcData.mc = ${JSON.stringify(mc)};
+            calcData.weaps = [
+                { slot: "mh", id: "a", type: "sabre", element: ${JSON.stringify(mainhandElement)}, series: ${militis > 1 ? '"militis"' : '"omega"'}, skills: [] },
+                { slot: "wp1", id: "b", type: "sabre", element: "light", series: "militis", skills: [] },
+                ...Array.from({ length: ${Math.max(0, militis - 2)} }, (_, i) => ({ slot: "wp" + (i + 2), id: "c" + i, type: "axe", element: "fire", series: "militis", skills: [] }))
+            ];
+            calcData.chars.char1 = { tags: ["element:light"] };
+        `, calculator.context);
+        calculator.addSkill("Knightcode's Trituration", slot);
+        return vm.runInContext(`calcCharStats("char1").find(s => s.statName === "omega might")?.value`, calculator.context);
+    };
+    const aux = { auxiliary: true, weaponTypes: ["sabre", "axe"] };
+    // One Militis weapon, boosted 100% by the Omega aura.
+    assert.equal(might("mh", { auxiliary: false, weaponTypes: [] }), 46);
+    assert.equal(might("wp1", aux), 46);
+    assert.equal(might("wp1", { auxiliary: false, weaponTypes: ["sabre"] }), 0);
+    assert.equal(might("wp1", { auxiliary: true, weaponTypes: ["axe"] }), 0);
+    assert.equal(might("wp1", aux, "dark"), 0);
+    assert.equal(might("wp2", aux, "light", 3), 0);
+    // Three Militis weapons reach the 46 per-copy cap before the aura doubles it.
+    assert.equal(might("mh", aux, "light", 3), 92);
+    assert.equal(calculator.warnings, 0);
+});
+
+test("Beast Essence grants DMG cap by skill level to its element", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`
+        weapons = { qilin: { element: "dark" } };
+        for (const slot of ["wp1", "wp2"]) document.querySelector("#" + slot).dataset = { itemId: "qilin" };
+        teamData.wp1Uncap = "4"; teamData.wp2Uncap = "5";
+        calcData.chars.char1 = { tags: ["element:dark"] };
+        calcData.chars.char2 = { tags: ["element:fire"] };
+    `, calculator.context);
+    calculator.addSkill("Culmination of Nightfall", "wp1");
+    calculator.addSkill("Essence of the West", "wp2");
+    assert.equal(calculator.warnings, 0);
+    assert.equal(vm.runInContext(`calcCharStats("char1")[0].value`, calculator.context), 17);
+    assert.equal(vm.runInContext(`calcCharStats("char2").length`, calculator.context), 0);
+});
+
+test("beast positional skills target only the matching-element ally in their party position", () => {
+    const calculator = createCalculator();
+    vm.runInContext(`
+        teamData.wp1Uncap = "4"; teamData.wp2Uncap = "4"; teamData.wp3Uncap = "3";
+        calcData.sSkills = [{ value: 100, aura: "Inferno's" }, { value: 100, aura: "Hoarfrost's" }];
+    `, calculator.context);
+    calculator.addSkill("Inferno's Second Insignia", "wp1");
+    calculator.addSkill("Hoarfrost's Fourth Pursuit", "wp2");
+    calculator.addSkill("Ventosus's First Dash", "wp3");
+    assert.equal(calculator.warnings, 0);
+    const stats = (charSlot, tags) => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars[${JSON.stringify(charSlot)}] = { tags: ${JSON.stringify(tags)} };
+        JSON.stringify(calcCharStats(${JSON.stringify(charSlot)}).map(({ statName, value }) => [statName, value]));
+    `, calculator.context)));
+    // char1 is party slot 2; Insignia's turn damage is not boosted.
+    assert.deepEqual(stats("char1", ["element:fire"]), { might: 36, "turn dmg": 5 });
+    assert.deepEqual(stats("char2", ["element:fire"]), {});
+    // char3 is party slot 4; the charge bar penalty is not boosted.
+    assert.deepEqual(stats("char3", ["element:water"]), { "bonus dmg": 24, "charge bar gain": -30 });
+    assert.deepEqual(stats("char1", ["element:water"]), {});
+    assert.deepEqual(stats("mc", ["mc", "element:wind"]), { ta: 5 });
+
+    // Terra's Third Spur has no SL10 data.
+    calculator.addSkill("Terra's Third Spur", "wp3");
+    assert.equal(calculator.warnings, 1);
+});
+
+test("Deathstrike, Fourth Pursuit and Deceitful Fallacy are mutually exclusive", () => {
+    const calculator = createCalculator();
+    const bonusDmg = () => vm.runInContext(`
+        calcData.chars.char3 = { tags: ["element:water"] };
+        calcCharStats("char3").find(s => s.statName === "bonus dmg").value;
+    `, calculator.context);
+    vm.runInContext(`teamData.wp1Uncap = "4"; teamData.wp2Uncap = "4"; teamData.wp3Uncap = "4";`, calculator.context);
+    calculator.addSkill("Dark Opus 3:echo:water:optimus", "mh");
+    calculator.addSkill("Hoarfrost's Fourth Pursuit", "wp1");
+    calculator.addSkill("Hoarfrost's Deathstrike", "wp2");
+    calculator.addSkill("Hoarfrost's Deathstrike", "wp3");
+    assert.equal(calculator.warnings, 0);
+    // Fallacy (20) beats Pursuit (12) and two Deathstrikes (9); they never add together.
+    assert.equal(bonusDmg(), 20);
+    // A 100% aura makes Pursuit 24 and the Deathstrikes 18: Pursuit alone applies.
+    vm.runInContext(`calcData.sSkills = [{ value: 100, aura: "Hoarfrost's" }];`, calculator.context);
+    assert.equal(bonusDmg(), 24);
+});

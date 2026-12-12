@@ -928,6 +928,15 @@ ul {
     box-shadow: 0 3px 8px #0009;
 }
 
+.setting-help-list {
+    margin: 0;
+    padding-left: 1.2em;
+}
+
+.setting-help-list li + li {
+    margin-top: 3px;
+}
+
 .tippy-box[data-theme~="grid"] > .tippy-arrow {
     color: #292929;
 }
