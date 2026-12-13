@@ -536,6 +536,42 @@ test("crit-only stats need a 100% grid crit rate or a crit buff", () => {
     assert.equal(calculate()["dmg supp"], 70000);
 });
 
+test("grid stats above their caps become overskills", () => {
+    const calculator = createCalculator();
+    const calculate = stats => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars.char1 = { tags: ["element:dark"] };
+        calcData.wSkills = ${JSON.stringify(stats)}.map(([statName, value, frame = "grid"]) => ({ statName, value, affects: "all", frame }));
+        JSON.stringify(calcCharStats("char1").map(({ statName, value }) => [statName, value]));
+    `, calculator.context)));
+    const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+
+    // Crit counts whole points only: 103.9 crit is 3 points, 1.5 crit dmg.
+    let stats = calculate([["crit", 103.9]]);
+    assert.equal(stats.crit, 100);
+    assert.equal(stats["crit dmg"], 1.5);
+    // An overskill below 1 does not apply, and crit (sp) does not convert.
+    assert.equal(calculate([["crit", 101.9], ["crit (sp)", 150]])["crit dmg"], undefined);
+    assert.equal(calculate([["crit", 400]])["crit dmg"], 100);
+
+    // HP uses fractional excess: 30.5 over is 1.525 HP.
+    close(calculate([["hp", 430.5]])["overskill hp"], 1.525);
+    assert.equal(calculate([["hp", 419]])["overskill hp"], undefined);
+    assert.equal(calculate([["hp", 1000]])["overskill hp"], 20);
+    // Summon HP does not count toward the excess.
+    assert.equal(calculate([["hp", 390], ["hp", 100, "summon"]])["overskill hp"], undefined);
+
+    // dmg cap and dmg cap (sp) convert separately.
+    assert.equal(calculate([["dmg cap", 25], ["dmg cap (sp)", 7]])["dmg cap pen"], 2.5);
+    assert.equal(calculate([["dmg cap", 25], ["dmg cap (sp)", 25]])["dmg cap pen"], 5);
+    assert.equal(calculate([["dmg cap", 22.9], ["dmg cap (sp)", 21.9]])["dmg cap pen"], 1.5);
+    assert.equal(calculate([["dmg cap", 100]])["dmg cap pen"], 20);
+
+    // DA and TA use fractional excess.
+    close(calculate([["da", 77.5], ["ta", 76]])["added hit"], 2.5 * 0.4 + 0.6);
+    assert.equal(calculate([["da", 76]])["added hit"], undefined);
+    assert.equal(calculate([["da", 500], ["ta", 500]])["added hit"], 100);
+});
+
 test("Covenant crit supplements target their allies", () => {
     const calculator = createCalculator();
     const supp = tags => vm.runInContext(`

@@ -13,7 +13,7 @@ function createGrid() {
             this.children = [];
             const classes = new Set();
             this.classList = {
-                add(name) { classes.add(name); },
+                add(...names) { names.forEach(name => classes.add(name)); },
                 contains(name) { return classes.has(name); },
                 toggle: (name, hidden) => { this.hidden = hidden; }
             };
@@ -64,7 +64,10 @@ function createGrid() {
         queueMicrotask() {},
         document: {
             querySelector: selector => elements[selector.slice(1)],
-            querySelectorAll: selector => Object.values(elements).flatMap(element => element.querySelectorAll(selector)),
+            querySelectorAll: selector => Object.values(elements).flatMap(element => [
+                ...(selector.startsWith("#") && element.id === selector.slice(1) ? [element] : []),
+                ...element.querySelectorAll(selector)
+            ]),
             createElement: tagName => new Element(tagName)
         },
         getSetLocalStorage(key, value = null) {
@@ -758,4 +761,45 @@ test("URL imports tolerate missing grid parameters", () => {
     grid.context.URLSearchParams = URLSearchParams;
     grid.run("setGridData = () => {}");
     assert.doesNotThrow(() => grid.run('importURL(new URLSearchParams("foo=1"))'));
+});
+
+test("grid stats add summon stats to grid stats but color only grid values that reach the cap", () => {
+    const grid = createGrid();
+    const daCell = () => grid.elements["grid-stats-table"].children[1].children
+        .find(row => row.children[0].textContent === "da").children[2];
+    grid.run(`
+        weaponSkillData["Test DA"] = [{ statName: "da", affects: "all", value: 70 }];
+        weapons.sword.skill1 = { name: "Test DA", lvl: 0 };
+        weapons.sword.skill2 = null;
+        summonAuraData.aura = { main: { 0: [{ value: 10, statName: "da", affects: "all" }] } };
+        setRightSideContent("stats");
+        renderGridStats();
+    `);
+    assert.equal(daCell().textContent, "80");
+    assert.equal(daCell().classList.contains("capped-stat"), false);
+
+    grid.run(`weaponSkillData["Test DA"][0].value = 80; renderGridStats();`);
+    assert.equal(daCell().textContent, "85");
+    assert.equal(daCell().classList.contains("capped-stat"), true);
+});
+
+test("main and support summons without main aura data show a warning while grid stats are shown", () => {
+    const grid = createGrid();
+    const warning = slot => grid.elements[slot].querySelector(".summon-aura-warning");
+    grid.run(`
+        summons.unknown = { pageName: "Unknown", maxUncap: 4 };
+        teamData["s-supportUncap"] = 4;
+        teamData["s1Uncap"] = 4;
+    `);
+    Object.assign(grid.elements["s-support"].dataset, { itemId: "unknown", options: "summons" });
+    Object.assign(grid.elements.s1.dataset, { itemId: "unknown", options: "summons" });
+    grid.run(`setRightSideContent("stats"); renderGridStats();`);
+    assert.equal(warning("s-main"), null);
+    assert.ok(warning("s-support"));
+    assert.equal(warning("s-support").title, "Missing summon aura data");
+    // Other summons apply sub auras and get no warning.
+    assert.equal(warning("s1"), null);
+
+    grid.run(`gridInputContextMenu(null, document.querySelector("#s-support"), true)`);
+    assert.equal(warning("s-support"), null);
 });

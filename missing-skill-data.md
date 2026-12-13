@@ -1,6 +1,6 @@
 # Missing Skill Data Index
 
-This file is not deployed to gh-pages. It has three parts:
+This file is not deployed to gh-pages. It has four parts:
 
 1. **Weapon skills the calculator cannot resolve**, built from `Export.json`,
    `skillData.js`, and the weapon data used by the application.
@@ -9,6 +9,8 @@ This file is not deployed to gh-pages. It has three parts:
    Skills page with `skillData.js`.
 3. **Skills whose bonuses are outside grid stats**, kept separately as
    potential future additions.
+4. **Summon aura effects that are not calculated**, built from the wiki's
+   cargo export of SSR summon main and sub auras.
 
 ## Unresolved weapon skills
 
@@ -102,3 +104,67 @@ needed for now. They may be added if the calculator tracks those bonuses.
 | Xeno and Exo second skills (e.g. Adjudicator's Revelation, Dreadflame's Claws, Glacial Flight, Glacial Frostcage, Adjudicator's Doctrine, and the Exo Sanctity and Jurisdiction skills) | Xeno and Exo weapons | Bonus outside grid stats |
 | Cunning Temptation | Dark Opus third skill (Tempation key) | Not calculated; shows the missing-data warning |
 | White Covenant | Lu Woh's Horn (Ancestral) second skill | Not needed for now |
+
+## Summon auras
+
+`summonAuraData` in `skillData.js` was built from the wiki's cargo export of the
+main and sub auras of 321 SSR summons. These rules map the wiki wording to grid
+stats:
+
+- "Elemental ATK" and "<element> ATK" are `ele atk`; "Normal ATK" and
+  "<element> allies' ATK" are `might`.
+- "Damage dealt against <element> foes" (Arcarum sub auras) is `elem dmg amp`.
+- Supplemental damage based on the foe's max HP is counted at its damage cap
+  (`dmg supp`), only for allies at or above the HP the aura requires. Only
+  the highest of these (Robur summons and Belial) applies.
+- Odious summon main auras (Belmervolk, Macutanmacar, Narophirmidas,
+  Nihuyvintae, Papahlukruva, Zamalvoch) assume every equipped Odious weapon of
+  their element is at exorcision level 5: each adds 5/10/12.5/15% (0★/3★/4★/5★)
+  to the Taboo aura boost, up to a total of 60/120/150/180% including the
+  base boost (four weapons reach it).
+- Sethlans and The Moon (SSR) rise by their listed rate each turn after the
+  first. The wiki does not give The Moon's 5★ rate; 4% (as at 3★ and 4★) is
+  assumed.
+
+Effects that do not affect damage are not recorded: elemental damage
+reduction, debuff resistance and success rate, immunities, statuses and charge
+bar at battle start, refresh and healing, item drop rate, EXP and rupies,
+summon call damage and cooldowns, HP and damage-taken caps, statuses gained
+during battle (e.g. Versusia's Celestial Dominion, Beelzebub's Trance, Noire's
+Maddened Eyes), and Hekate's recurring damage.
+
+### Summons skipped
+
+These summons have no damage-related aura effects: Cait Sith, Pierre, and
+Seraphim Cradle.
+
+### Effects not calculated
+
+Summons marked "none" have no calculated aura effects.
+
+| Summon | Effect | Reason |
+| --- | --- | --- |
+| Adramelech (none), Ankusha (none), Bonito, Demonbream (none), Garula, Shining Hawk (none), Nacht, Narita, Zaoshen | Elemental ATK by number of same-element summons equipped | Amount per summon is not published |
+| Xeno Cocytus, Xeno Corow, Xeno Diablo, Xeno Ifrit, Xeno Sagittarius, Xeno Vohu Manah (all none) | Elemental ATK by number of same-element weapons equipped | Amount per weapon is not published |
+| Aphrodite, Snow White (none), Tezcatlipoca, Tsukuyomi (Summon) (none) | Elemental ATK by number of races among main allies | Amount per race is not published |
+| Setekh | Elemental ATK by number of foes | Needs a foe count |
+| Grand Order (none) | Normal ATK and DEF per weapon group among main allies' specialties; sub aura amplifies damage against non-elemental foes | Grouping rules and foe element are not modeled |
+| The Eternal Defenders | C.A. DMG by number of weapon types equipped | Amount per type is not published |
+| Dogu, Elil, Heimdallr, Nyarlathotep, Princess Long Ji, Surtr | Sub aura Elemental ATK by number of crests | Crest count is not tracked |
+| Cat Parade, Electric Eal (none) | Elemental ATK that falls each turn | Rate is not published |
+| H.D. Mining Excavator (none), The Tower (SSR), Ultra Robo Grand God Kaiser | Elemental ATK that rises each turn | Rate is not published |
+| The Star (SSR), The Sun (SSR) | Multiattack rate that rises each turn | Rate is not published |
+| Allosaurus (none) | Enmity for Earth allies | Formula is not published |
+| Kaguya (Summon), Demonbream, Cerberus (Summer) | DA or TA rate based on how low HP is | Formula is not published |
+| Temperance (SSR) | ATK as total party HP nears 50% | Needs party HP; formula is not published |
+| Anubis, Ca Ong, Gilgamesh, Hector, Morrigna (Summon), Prometheus (all none), Brunnhilde (none), Gearcycle, Krelkulkil, Thor | Critical hit rate | Rate is not given |
+| Twin Elements | Critical hit rate if main allies include at least 2 elements | Condition is not modeled |
+| Grueler, Lonesome Dragoness (Summon), Veselago, Mukku, Magus (Summon) (0★) | DA, multiattack or charge bar gain | Amount is not given |
+| Ebisu, King Krustacea, Krelkulkil (0★), Fafnir, Lonesome Dragoness (Summon), Odajumoki Gang | DA or DEF penalty, Hit to DEF | Amount is not given |
+| Unrivaled Fighter | Charge bar gain for single attacks | Applies only to single attacks |
+| Lich (Summon), Odin | Normal ATK and charge bar gain or DA if both listed elements are in the front line | Condition is not modeled |
+| Bahamut Unchained (none), Illuyanka, Queen Bee | ATK and HP during Defense Order; Bahamut Unchained's 20/40% ATK boost | Defense Order only; the ATK boost's modifier type is not given |
+| Inchoate World (none) | Elemental ATK, chain burst DMG and crit rate for the day's element | Changes with the day of the week |
+| Alphonse Elric, Golden Piña, Lumiel Gourmet, Mukku, Ranko Kanzaki (Summon) | Boosts to specific characters (Edward Elric, Cinderella girls, Lumiel Order, Gachapin, iDOLM@STER characters) | Character-specific |
+| Baihu, Qinglong, Stygian Qilin, Virtuous Huanglong, Xuanwu, Zhuque | Sub aura ATK, DEF and damage amplification for their Four Symbols character | Character-specific |
+| Triple Zero | Seraphic damage amplification at 12 Wings of Promise | Depends on a status gained in battle |

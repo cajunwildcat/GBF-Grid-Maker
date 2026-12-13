@@ -9,9 +9,23 @@ let calcData = {
     sSkills: [],
 };
 let enableCalcs = true;
+// Stat frames that are not capped and don't count toward grid caps or overskills: summon auras and character passives.
+const uncappedFrames = new Set(["summon", "character"]);
 
 function getSkillLevelStats(levels, skillLevel) {
     return levels?.[skillLevel] ?? null;
+}
+
+// Whether a character's tags match a target: its affects ("all", a tag, or a list of tags of which any one matches) and
+// its requires (a list of tags that must all match).
+function matchesCharTags({ affects, requires }, tags) {
+    return (affects === "all" || (Array.isArray(affects) ? affects.some(tag => tags.includes(tag)) : tags.includes(affects))) &&
+        (!requires || requires.every(tag => tags.includes(tag)));
+}
+
+// The number of main allies (calcData.chars: mc and char1–char3) that match a target's affects and requires.
+function mainAllyCount(target) {
+    return Object.values(calcData.chars).filter(char => matchesCharTags(target, char.tags)).length;
 }
 
 function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit = false) {
@@ -25,14 +39,16 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
         mc: calcData.mc
     }
     let char = calcData.chars[charSlot];
-    let wSkills = calcData.wSkills.filter(s =>
-        (s.affects === "all" || (Array.isArray(s.affects) ? s.affects.some(tag => char.tags.includes(tag)) : char.tags.includes(s.affects))) &&
-        (!s.requires || s.requires.every(tag => char.tags.includes(tag))) &&
+    // Summon auras and character passives: their aura boosts are not capped and their stats don't count toward grid caps.
+    let passives = [...activeSummonSkills(calcData.sSkills), ...calcData.cSkills];
+    // Weapon skill stats, summon aura stats (frame "summon") and character passive stats (frame "character") that apply to this character.
+    let wSkills = [...calcData.wSkills, ...passives.filter(s => s.statName)].filter(s =>
+        matchesCharTags(s, char.tags) &&
+        (!s.requiresMainAllies || mainAllyCount(s.requiresMainAllies) >= s.requiresMainAllies.count) &&
         (!s.affectsSlot || s.affectsSlot === partySlot) &&
         (!s.requiresWeaponSlot || (s.sourceSlot ?? (s.addedBy?.endsWith("Awk") ? s.addedBy.slice(0, -3) : s.addedBy)) === s.requiresWeaponSlot)
     );
     wSkills = wSkills.map(s => { return { ...s } });
-    let sSkills = calcData.sSkills;
 
     // Calc all total aura boosts
     let auraBoosts = {}
@@ -42,10 +58,12 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
         let boost = Math.min(gridSkillCaps[a.statName].cap, calcData.wSkills.filter(m => m.aura == aura).reduce((sum, cur) => sum += cur.value, 0));
         auraBoosts[aura] = boost;
     });
-    sSkills.filter(s => s.aura != undefined).forEach(s => {
+    // Summon and character aura boosts are not capped.
+    passives.filter(s => s.aura != undefined).forEach(s => {
         let aura = s.aura;
         if (auraBoosts[aura] === undefined) auraBoosts[aura] = 0;
-        auraBoosts[aura] += s.value;
+        // Some summon aura boosts depend on the grid (e.g. Odious summons count equipped Odious weapons).
+        auraBoosts[aura] += typeof s.value === "function" ? s.value(skillInfo) : s.value;
     });
     skillInfo.auraBoosts = auraBoosts;
 
@@ -88,42 +106,126 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
         return acc;
     }, {}));
 
-    // Apply Grid Stat Caps and Grid Overskills
+    // Apply Grid Stat Caps. Summon and character stats don't count toward grid caps.
+    const overcaps = {};
     wSkills.forEach(s => {
-        let overcap = s.value;
-        //if (s.statName == "hp") console.log(s.value);
-        s.value = Math.min(s.value, gridSkillCaps[s.statName].cap);
-        overcap -= s.value;
-        //TODO: handle overcap
+        if (uncappedFrames.has(s.frame)) return;
+        const cap = gridSkillCaps[s.statName].cap;
+        if (s.value > cap) overcaps[s.statName] = s.value - cap;
+        s.value = Math.min(s.value, cap);
     });
+    wSkills.push(...gridOverskills(overcaps));
 
-    wSkills.sort((a, b) => gridSkillCaps[a.statName].sortOrder - gridSkillCaps[b.statName].sortOrder)
+    wSkills.sort((a, b) => gridStatOrder[a.statName] - gridStatOrder[b.statName])
     return wSkills;
+}
+
+// Overskills convert the grid (not summon) part of a stat above its grid cap into another stat. Sources that use only
+// whole points of the excess are floored first (101.3 crit counts as 101). An overskill applies only from a value of 1.
+const overskillData = {
+    "crit dmg": { sources: { "crit": 0.5 }, wholePoints: true },
+    "overskill hp": { sources: { "hp": 0.05 } },
+    // dmg cap and dmg cap (sp) are converted separately: 25 and 7 give 5 points, 25 and 25 give 10.
+    "dmg cap pen": { sources: { "dmg cap": 0.5, "dmg cap (sp)": 0.5 }, wholePoints: true },
+    "added hit": { sources: { "da": 0.4, "ta": 0.6 } }
+};
+
+// overcaps: the grid value above the cap of each stat. Returns overskill stats (frame "overskill"), capped.
+function gridOverskills(overcaps) {
+    return Object.entries(overskillData).flatMap(([statName, { sources, wholePoints }]) => {
+        const total = Object.entries(sources).reduce((sum, [source, ratio]) => {
+            const excess = overcaps[source] ?? 0;
+            // The small tolerance keeps floating point sums such as 120.99999999 from losing a whole point.
+            return sum + (wholePoints ? Math.floor(excess + 1e-9) : excess) * ratio;
+        }, 0);
+        if (total < 1) return [];
+        return [{ statName, value: Math.min(total, gridSkillCaps[statName].cap), frame: "overskill" }];
+    });
+}
+
+// Summon uncaps in order: stars, then transcendence stages.
+const summonUncapLevels = ["0", "1", "2", "3", "4", "5", "t1", "t2", "t3", "t4", "t5"];
+// The main and support summons apply main auras; every other summon applies its sub aura.
+const summonAuraTypes = { "s-main": "main", "s-support": "main", s1: "sub", s2: "sub", s3: "sub", s4: "sub", "s-sub1": "sub", "s-sub2": "sub" };
+
+// The level of a summon aura table (keyed by the uncaps where the aura changes) that applies at an uncap:
+// the highest listed level at or below it. Returns undefined below the lowest level.
+function summonAuraLevel(levels, uncap) {
+    const rank = summonUncapLevels.indexOf(String(uncap));
+    return Object.keys(levels)
+        .filter(level => summonUncapLevels.indexOf(level) <= rank)
+        .sort((a, b) => summonUncapLevels.indexOf(b) - summonUncapLevels.indexOf(a))[0];
+}
+
+// Sub auras of a summon equipped more than once don't stack: only the copy with the highest uncap applies.
+function activeSummonSkills(sSkills) {
+    const best = {};
+    sSkills.forEach(s => {
+        if (s.auraType === "sub" && !(best[s.summonId]?.rank >= s.uncapRank)) best[s.summonId] = { rank: s.uncapRank, slot: s.addedBy };
+    });
+    return sSkills.filter(s => s.auraType !== "sub" || best[s.summonId].slot === s.addedBy);
+}
+
+// While grid stats are shown, main and support summons without main aura data show a warning icon (on both s-main buttons).
+// It sits in the top right, clear of the quick summon toggle (top left) and the uncap toggle (bottom right).
+function updateSummonAuraWarning(summonSlot, summonID) {
+    if (summonAuraTypes[summonSlot] !== "main") return;
+    const missing = enableCalcs && !!summonID && !summonAuraData[summonID]?.main;
+    document.querySelectorAll(`#${summonSlot}`).forEach(button => {
+        let warn = button.querySelector(".summon-aura-warning");
+        if (!missing) { warn?.remove(); return; }
+        if (warn) return;
+        warn = document.createElement("img");
+        warn.classList.add("missing-skill-warning", "summon-aura-warning");
+        warn.src = "./assets/warning.webp";
+        warn.alt = warn.title = "Missing summon aura data";
+        button.appendChild(warn);
+    });
 }
 
 function addSummonAuraCalc(summonSlot, summonID, uncap) {
     if (!enableCalcs) return;
+    updateSummonAuraWarning(summonSlot, summonID);
     calcData.sSkills = calcData.sSkills.filter(s => s.addedBy != summonSlot);
     // The support summon is excluded while grid stats assume Arcarum (see supportSummonExcluded in main.js).
     if (summonSlot === "s-support" && typeof supportSummonExcluded === "function" && supportSummonExcluded()) return;
-    let summonAura = summonAuraData[summonID];
-    if (!summonAura) return;
-    let aura;
-    if (summonSlot == "s-main" || summonSlot == "s-support") aura = "main";
-    else aura = "sub"
-    summonAura = summonAura[aura];
-    if (!summonAura) { console.log(`There is no ${aura} aura data for ${summons[summonID].pageName}`); return; }
-    if (uncap == 6) uncap = teamData[`${summonSlot}Trans`];
-    if (Object.keys(summonAura).length === 0) return;
-    let boosts = summonAura[uncap < 3 ? 0 : uncap];
-    if (!boosts) {
-        console.warn(`No ${aura} aura data for ${summons[summonID].pageName} at uncap ${uncap}.`);
-        return;
+    const auraType = summonAuraTypes[summonSlot];
+    const levels = summonAuraData[summonID]?.[auraType];
+    if (!levels) return;
+    if (uncap == 6) uncap = teamData[`${summonSlot}Trans`] ?? "t5";
+    const level = summonAuraLevel(levels, uncap ?? 0);
+    if (level === undefined) return;
+    const uncapRank = summonUncapLevels.indexOf(level);
+    calcData.sSkills.push(...levels[level].filter(effect => !effect.mainSummonOnly || summonSlot === "s-main").map(effect => ({
+        ...effect,
+        // Only the highest HP boost from sub auras applies (e.g. Red Hare and The Devil).
+        ...(auraType === "sub" && effect.statName === "hp" ? { mutualHighest: "summon sub hp", mutualHighestGroup: summonSlot } : {}),
+        addedBy: summonSlot,
+        summonId: String(summonID),
+        auraType,
+        uncapRank,
+        frame: "summon"
+    })));
+}
+
+// Main allies (char1–char3) apply "main" character passives and sub allies "sub" ones; both apply "any" ones.
+const characterAllyTypes = { char1: "main", char2: "main", char3: "main", char4: "sub", char5: "sub", char6: "sub", char7: "sub", char8: "sub" };
+
+// Adds the party bonuses of the character in a party slot (characterPassiveData) to calcData.cSkills, frame "character".
+// Character uncaps use the summon uncap levels: 6★ is a transcendence stage (t1–t5).
+function addCharacterPassiveCalc(charSlot, characterID, uncap, trans) {
+    if (!enableCalcs) return;
+    calcData.cSkills = calcData.cSkills.filter(s => s.addedBy !== charSlot);
+    const passives = characterPassiveData[characterID];
+    if (!passives) return;
+    if (uncap == 6) uncap = trans ?? "t5";
+    for (const allyType of [characterAllyTypes[charSlot], "any"]) {
+        const levels = passives[allyType];
+        if (!levels) continue;
+        const level = summonAuraLevel(levels, uncap ?? 0);
+        if (level === undefined) continue;
+        calcData.cSkills.push(...levels[level].map(effect => ({ ...effect, addedBy: charSlot, frame: "character" })));
     }
-    boosts = boosts.map(b => {
-        return { ...b, addedBy: summonSlot, frame: "summon" };
-    });
-    calcData.sSkills.push(...boosts);
 }
 
 const skillLevelsByUncap = { "0": 10, "3": 10, "4": 15, "5": 20, t1: 20, t2: 20, t3: 20, t4: 20, t5: 25 };

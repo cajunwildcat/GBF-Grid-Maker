@@ -24,9 +24,27 @@
 - Tables are keyed by skill level (10/15/20/25) or are a flat list of stats for every level. Skill level comes from uncap: 0–3★ → SL10, 4★ → SL15, 5★ and t1–t4 → SL20, t5 → SL25.
 - A stat `value` may be a function of `{ hp, turn, arcarum, weapons, auraBoosts, element, weaponSlot, omegaPrefix }`. `affects` is `"all"`, a tag such as `element:fire`, `weapon:sabre` or `race:human`, a list of tags (any one matches), or the placeholder `"<element>"` / `"<weapon type>"`, which is resolved from the source weapon.
 - Stats marked `requiresCrit` (e.g. Craft, Impulse) apply only when the character's other `crit` stats total 100, or separately their `crit (sp)` stats total 100 (the two are not combined), or when the grid stats Buff Crit checkbox is on.
-- Every `statName` needs an entry in `gridSkillCaps` (`skillData.js`), which sets its cap and display order.
+- Every `statName` needs an entry in `gridSkillCaps` (`skillData.js`), which sets its cap; stats display in the order of its keys (`gridStatOrder`), with overskills last.
+- Overskills (`overskillData`/`gridOverskills`, `calcData.js`) convert the grid part of a stat above its cap (summon stats excluded) into another stat, frame `"overskill"`: crit → crit dmg (0.5 per whole point, max 100), hp → overskill hp (0.05, fractional, max 20), dmg cap and dmg cap (sp) → dmg cap pen (0.5 per whole point of each, separately, max 20), da/ta → added hit (0.4/0.6, fractional, max 100). An overskill below 1 is dropped.
 - Mutually exclusive effects where only the highest applies ("mutual-highest") share a `mutualHighest` category on their stats, e.g. `"elem amp"` or `"ca dmg cap"`. `calcCharStats` keeps only the highest source of each category per character before summing. Stats sharing a `mutualHighestGroup` add together and compete as one source (e.g. in `"passive a echo"`, all Deathstrike copies add together and compete with all Fourth Pursuit copies and with Deceitful Fallacy; see `deathstrikeBonusDmg` and `pursuitBonusDmg`). Tag only the exclusive stat, not the rest of its skill.
 - `missing-skill-data.md` lists skills that still lack data. Update it when you add skill data.
+
+## Summon auras
+
+- `summonAuraData` (`skillData.js`) is keyed by summon ID, then `main` or `sub`, then uncap: `0`, `3`, `4`, `5` or `t1`–`t5`. Only the levels where an aura changes are listed; `summonAuraLevel` (`calcData.js`) picks the highest level at or below the summon's uncap. Entries are aura boosts (`{ value, aura }`, with `aura` a key of `omegaMods`, `optimusMods` or `odiousMods`) or stats in the weapon skill stat format.
+- The main and support summons apply main auras and every other summon (`s1`–`s4`, `s-sub1`, `s-sub2`) applies its sub aura (`summonAuraTypes`). A summon equipped more than once applies its sub aura once, from the highest uncap (`activeSummonSkills`). HP from sub auras is mutual-highest (`"summon sub hp"`), as is supplemental damage based on the foe's max HP from the Robur summons and Belial (`"summon foe hp supp"`).
+- Effects marked `mainSummonOnly` apply only from `s-main`, not the support summon (the Optimus summons' 30 Elemental ATK from t4).
+- An aura boost `value` may be a function of the same inputs as weapon skill stats. Odious summon main auras (`odiousSummonAura`) add 5/10/12.5/15 (0★/3★/4★/5★) per equipped Odious weapon of their element, assuming exorcision level 5, up to a total boost of 60/120/150/180 (base included, so four weapons reach it).
+- Summon stats have frame `"summon"`: they are not capped and do not count toward grid caps. The grid stats table adds them to the grid value but marks a stat as capped only when its grid value reaches the cap.
+- While grid stats are shown, main and support summons without main aura data get a warning icon (`updateSummonAuraWarning`, on both `s-main` buttons) in the top right, clear of the quick summon toggle (top left) and the uncap toggle (bottom right).
+- `missing-skill-data.md` lists how wiki aura wording maps to stats and which summon effects are not calculated. Update it when you add summon data.
+
+## Character passives
+
+- `characterPassiveData` (`skillData.js`) holds party bonuses from characters, keyed by character ID, then `main` (only as a main ally, char1–char3), `sub` (only as a sub ally, char4–char5, and char6–char8 while unlimited) or `any`, then uncap levels as in `summonAuraData` (6★ uses the transcendence stage). Entries are aura boosts (`elementAuraBoosts(element, value, ["omega", "optimus"])`) or stats in the weapon skill format.
+- Passives that depend on the party use `requiresMainAllies: { affects, requires, count }`: the stat applies only while at least `count` main allies (`calcData.chars`, so `renderGridStats` sets every main ally's tags before calculating) match those targets (`matchesCharTags`). `alliesCountEffects(target, effects)` builds effects that unlock in order by that count and go to the matching allies (Ilsa (Formal)).
+- Stats with `hidden: true` in `gridSkillCaps` (`flurry`, `superior bonus dmg`) are calculated but not shown in the grid stats table.
+- `renderGridStats` rebuilds `calcData.cSkills` with `addCharacterPassiveCalc`. Character stats have frame `"character"` and, like summon stats (`uncappedFrames`), are not capped and don't count toward grid caps or overskills; their aura boosts are added to the summon aura boosts, uncapped.
 
 ## Tests
 

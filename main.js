@@ -557,6 +557,8 @@ function toggleUnlimited() {
         [...document.querySelectorAll(".sub-members .grid-input")].forEach(e => e.style.backgroundImage = e.style.backgroundImage.replace("/tall/", "/square/"))
     }
     unlimited = !unlimited;
+    // char6–char8 sub ally passives apply only while unlimited.
+    scheduleGridStatsUpdate();
 }
 
 function toggleLang(lang) {
@@ -611,6 +613,7 @@ function updateGridStatsEnabled() {
     }
     calcData.wSkills = [];
     calcData.sSkills = [];
+    calcData.cSkills = [];
     calcData.chars = {};
     calcData.weaps = [];
     document.querySelectorAll(".missing-skill-warning").forEach(warn => warn.remove());
@@ -722,9 +725,16 @@ function renderGridStats() {
         const button = document.querySelector(`#${slot}`);
         if (button.dataset.itemId) addSummonAuraCalc(slot, button.dataset.itemId, teamData[`${slot}Uncap`]);
     }
+    calcData.cSkills = [];
+    // char6–char8 are sub allies only while the party shows them (unlimited).
+    for (const slot of Object.keys(characterAllyTypes).filter(slot => unlimited || Number(slot.slice(4)) <= 5)) {
+        const id = document.querySelector(`#${slot}`)?.dataset.itemId;
+        if (id) addCharacterPassiveCalc(slot, id, teamData[`${slot}Uncap`], teamData[`${slot}Trans`]);
+    }
 
     const slots = ["mc", "char1", "char2", "char3"];
-    const columns = slots.map(slot => {
+    // Every main ally's tags are set before any stats are calculated: some passives count main allies (requiresMainAllies).
+    const buttons = slots.map(slot => {
         const button = document.querySelector(`#${slot}`);
         if (!button.dataset.itemId) return null;
         if (slot === "mc") {
@@ -745,8 +755,10 @@ function renderGridStats() {
                 tags: [`element:${char.element}`, ...char.weapon.map(w => `weapon:${w}`), ...char.race.map(r => `race:${r}`)].map(tag => tag.toLowerCase())
             };
         }
-        return { button, stats: calcCharStats(slot, gridStatsHP[slot], gridStatsTurn, gridStatsArcarum, gridStatsBuffCrit) };
+        return button;
     });
+    const columns = buttons.map((button, i) => button &&
+        { button, stats: calcCharStats(slots[i], gridStatsHP[slots[i]], gridStatsTurn, gridStatsArcarum, gridStatsBuffCrit) });
 
     const table = document.querySelector("#grid-stats-table");
     table.replaceChildren();
@@ -849,8 +861,9 @@ function renderGridStats() {
     const formatter = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
     function renderRows() {
         body.replaceChildren();
-        const statNames = new Set(columns.flatMap(column => column ? column.stats.map(stat => stat.statName) : []));
-        [...statNames].sort((a, b) => gridSkillCaps[a].sortOrder - gridSkillCaps[b].sortOrder).forEach(name => {
+        // Stats marked hidden in gridSkillCaps are calculated but not shown yet.
+        const statNames = new Set(columns.flatMap(column => column ? column.stats.map(stat => stat.statName) : []).filter(name => !gridSkillCaps[name].hidden));
+        [...statNames].sort((a, b) => gridStatOrder[a] - gridStatOrder[b]).forEach(name => {
             const row = body.insertRow();
             const label = document.createElement("th");
             label.scope = "row";
@@ -859,9 +872,12 @@ function renderGridStats() {
             columns.forEach(column => {
                 const cell = row.insertCell();
                 if (column) {
-                    const value = column.stats.filter(stat => stat.statName === name).reduce((sum, stat) => sum + stat.value, 0);
+                    // Grid, summon and character stats show as one value, but only the grid's part counts toward the cap.
+                    const stats = column.stats.filter(stat => stat.statName === name);
+                    const value = stats.reduce((sum, stat) => sum + stat.value, 0);
+                    const gridValue = stats.filter(stat => !uncappedFrames.has(stat.frame)).reduce((sum, stat) => sum + stat.value, 0);
                     cell.textContent = formatter.format(value);
-                    if (Number.isFinite(gridSkillCaps[name].cap) && value >= gridSkillCaps[name].cap) {
+                    if (Number.isFinite(gridSkillCaps[name].cap) && gridValue >= gridSkillCaps[name].cap) {
                         cell.classList.add("capped-stat");
                     }
                 }
@@ -989,6 +1005,7 @@ function showHelpPopup() {
 
 function gridInputClick(event, sort = true, button = null) {
     if (!button) button = event.target;
+    if (button.classList?.contains("missing-skill-warning")) button = button.parentElement;
     event.preventDefault();
     event.stopPropagation();
     let cat = button.dataset.options;
@@ -1090,7 +1107,10 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
     }
 
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy !== button.id && s.addedBy !== `${button.id}Awk`);
-    if (button.dataset.options === "summons") calcData.sSkills = calcData.sSkills.filter(s => s.addedBy != button.id);
+    if (button.dataset.options === "summons") {
+        calcData.sSkills = calcData.sSkills.filter(s => s.addedBy != button.id);
+        if (typeof updateSummonAuraWarning === "function") updateSummonAuraWarning(button.id, null);
+    }
     delete teamData[button.id];
     delete teamData[button.id + "Uncap"];
     delete teamData[button.id + "Trans"];
