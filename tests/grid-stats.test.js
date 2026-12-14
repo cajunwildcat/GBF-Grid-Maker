@@ -119,7 +119,7 @@ function createGrid() {
 test("grid stats display party-specific results rounded without changing calculated values", () => {
     const grid = createGrid();
     grid.run(`
-        weaponSkillData["Test Display"] = [{ statName: "might", affects: "element:fire", value: 1.644 }];
+        weaponSkillData["Test Display"] = [{ statName: "might", target: { element: "fire" }, value: 1.644 }];
         weapons.sword.skill1 = { name: "Test Display", lvl: 0 };
         weapons.sword.skill2 = null;
         setRightSideContent("stats");
@@ -146,9 +146,9 @@ test("grid stats highlight capped values without rounding up to the cap", () => 
     const grid = createGrid();
     grid.run(`
         weaponSkillData["Test Caps"] = [
-            { statName: "crit", affects: "element:fire", value: 110 },
-            { statName: "crit", affects: "element:water", value: 99.999 },
-            { statName: "might", affects: "element:fire", value: 1000 }
+            { statName: "crit", target: { element: "fire" }, value: 110 },
+            { statName: "crit", target: { element: "water" }, value: 99.999 },
+            { statName: "might", target: { element: "fire" }, value: 1000 }
         ];
         weapons.sword.skill1 = { name: "Test Caps", lvl: 0 };
         weapons.sword.skill2 = null;
@@ -224,7 +224,7 @@ test("missing class proficiency data does not warn or assume the mainhand type",
 test("HP inputs recalculate only their party slot and retain valid values on redraw", () => {
     const grid = createGrid();
     grid.run(`
-        weaponSkillData["Test HP"] = [{ statName: "crit", affects: "all", value: info => 100 - info.hp }];
+        weaponSkillData["Test HP"] = [{ statName: "crit", target: "all", value: info => 100 - info.hp }];
         weapons.sword.skill1 = { name: "Test HP", lvl: 0 };
         weapons.sword.skill2 = null;
         renderGridStats();
@@ -261,7 +261,7 @@ test("HP inputs recalculate only their party slot and retain valid values on red
 test("HP wheel adjusts by one or ten, clamps, and debounces recalculation", () => {
     const grid = createGrid();
     grid.run(`
-        weaponSkillData["Test HP"] = [{ statName: "crit", affects: "all", value: info => 100 - info.hp }];
+        weaponSkillData["Test HP"] = [{ statName: "crit", target: "all", value: info => 100 - info.hp }];
         weapons.sword.skill1 = { name: "Test HP", lvl: 0 };
         weapons.sword.skill2 = null;
         renderGridStats();
@@ -326,8 +326,8 @@ test("Ctrl-wheel moves HP to the next 25% boundary in the scroll direction", () 
 test("turn input debounces all party calculations and preserves concurrent HP changes", () => {
     const grid = createGrid();
     grid.run(`
-        weaponSkillData["Test HP"] = [{ statName: "crit", affects: "all", value: info => 100 - info.hp }];
-        weaponSkillData["Test Turn"] = [{ statName: "might", affects: "all", value: info => info.turn * 1.644 }];
+        weaponSkillData["Test HP"] = [{ statName: "crit", target: "all", value: info => 100 - info.hp }];
+        weaponSkillData["Test Turn"] = [{ statName: "might", target: "all", value: info => info.turn * 1.644 }];
         weapons.sword.skill1 = { name: "Test HP", lvl: 0 };
         weapons.sword.skill2 = { name: "Test Turn", lvl: 0 };
         renderGridStats();
@@ -371,7 +371,7 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
 test("the Arcarum checkbox recalculates every party member with the arcarum input", () => {
     const grid = createGrid();
     grid.run(`
-        weaponSkillData["Test Arcarum"] = [{ statName: "crit", affects: "all", value: info => info.arcarum ? 30 : 10 }];
+        weaponSkillData["Test Arcarum"] = [{ statName: "crit", target: "all", value: info => info.arcarum ? 30 : 10 }];
         weapons.sword.skill1 = { name: "Test Arcarum", lvl: 0 };
         renderGridStats();
     `);
@@ -392,7 +392,7 @@ test("the Arcarum checkbox recalculates every party member with the arcarum inpu
 test("the Buff Crit checkbox enables crit-only stats for every party member", () => {
     const grid = createGrid();
     grid.run(`
-        weaponSkillData["Test Crit"] = [{ statName: "dmg supp", affects: "all", value: 20000, requiresCrit: true }];
+        weaponSkillData["Test Crit"] = [{ statName: "dmg supp", target: "all", value: 20000, when: { crit: true } }];
         weapons.sword.skill1 = { name: "Test Crit", lvl: 0 };
         renderGridStats();
     `);
@@ -768,10 +768,10 @@ test("grid stats add summon stats to grid stats but color only grid values that 
     const daCell = () => grid.elements["grid-stats-table"].children[1].children
         .find(row => row.children[0].textContent === "da").children[2];
     grid.run(`
-        weaponSkillData["Test DA"] = [{ statName: "da", affects: "all", value: 70 }];
+        weaponSkillData["Test DA"] = [{ statName: "da", target: "all", value: 70 }];
         weapons.sword.skill1 = { name: "Test DA", lvl: 0 };
         weapons.sword.skill2 = null;
-        summonAuraData.aura = { main: { 0: [{ value: 10, statName: "da", affects: "all" }] } };
+        summonAuraData.aura = { main: { 0: [{ value: 10, statName: "da", target: "all" }] } };
         setRightSideContent("stats");
         renderGridStats();
     `);

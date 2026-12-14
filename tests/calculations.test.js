@@ -37,7 +37,7 @@ function createCalculator() {
         get skills() {
             return JSON.parse(vm.runInContext(`JSON.stringify(calcData.wSkills.map(skill => ({
                 statName: skill.statName,
-                affects: skill.affects,
+                target: skill.target,
                 boostedBy: skill.boostedBy,
                 addedBy: skill.addedBy,
                 value: typeof skill.value === "function" ? skill.value({ hp: 100, weapons, weaponSlot: skill.addedBy }) : skill.value
@@ -56,7 +56,7 @@ test("HP-dependent weapon skills retain full precision through character calcula
     const calculator = createCalculator();
     vm.runInContext(`
         weaponSkillData["Test Precision"] = [
-            { statName: "might", affects: "all", value: info => info.hp * 0.1234567 }
+            { statName: "might", target: "all", value: info => info.hp * 0.1234567 }
         ];
     `, calculator.context);
     calculator.addSkill("Test Precision");
@@ -75,7 +75,7 @@ test("unknown skills and missing skill levels warn without adding stats", () => 
     const calculator = createCalculator();
     vm.runInContext(`
         weaponSkillData["Test Missing Level"] = {
-            10: [{ statName: "might", affects: "all", value: 1 }]
+            10: [{ statName: "might", target: "all", value: 1 }]
         };
     `, calculator.context);
     calculator.addSkill("Unknown Skill");
@@ -123,13 +123,13 @@ test("Supremacy, True Supremacy, Decimation and Sovereign resolve their element 
     calculator.addSkill("Horseman's Supremacy: Decimation", "wp3");
     calculator.addSkill("Verglas Sovereign", "wp4");
     assert.equal(calculator.warnings, 0);
-    assert.deepEqual(calculator.skills.map(s => [s.addedBy, s.statName, s.affects, s.boostedBy, s.value]), [
-        ["wp1", "ex might", "element:fire", undefined, 25.5],
-        ["wp2", "ex might", "element:water", undefined, 25.5],
-        ["wp2", "hp", "element:water", undefined, 16],
-        ["wp3", "ex might", "element:wind", undefined, 25.5],
-        ["wp3", "dmg cap", "element:wind", undefined, 5],
-        ["wp4", "ex might", "element:water", undefined, 37]
+    assert.deepEqual(calculator.skills.map(s => [s.addedBy, s.statName, s.target, s.boostedBy, s.value]), [
+        ["wp1", "ex might", { element: "fire" }, undefined, 25.5],
+        ["wp2", "ex might", { element: "water" }, undefined, 25.5],
+        ["wp2", "hp", { element: "water" }, undefined, 16],
+        ["wp3", "ex might", { element: "wind" }, undefined, 25.5],
+        ["wp3", "dmg cap", { element: "wind" }, undefined, 5],
+        ["wp4", "ex might", { element: "water" }, undefined, 37]
     ]);
 });
 
@@ -139,8 +139,8 @@ test("Arts and Chain Force use their skill level values", () => {
     calculator.addSkill("Scarlet Arts");
     calculator.addSkill("Chain Force", "wp2");
     assert.equal(calculator.warnings, 0);
-    assert.deepEqual(calculator.skills.map(s => [s.addedBy, s.statName, s.affects, s.value]), [
-        ["wp1", "skill dmg cap", "element:fire", 15],
+    assert.deepEqual(calculator.skills.map(s => [s.addedBy, s.statName, s.target, s.value]), [
+        ["wp1", "skill dmg cap", { element: "fire" }, 15],
         ["wp2", "cb dmg", "all", 60],
         ["wp2", "cb dmg cap", "all", 40]
     ]);
@@ -163,7 +163,7 @@ test("mainhand-only and party-slot weapon skills target their intended character
     const calculator = createCalculator();
     vm.runInContext(`
         weaponSkillData["Test Slot Restriction"] = [
-            { value: 10, statName: "hp", affects: "all", requiresWeaponSlot: "mh", affectsSlot: 1 }
+            { value: 10, statName: "hp", target: { slot: 1 }, source: { slot: "mh" } }
         ];
         calcData.chars.mc = { tags: [] };
         calcData.chars.char1 = { tags: [] };
@@ -185,10 +185,10 @@ test("weapon slot restrictions recognize awakening source slots", () => {
     vm.runInContext(`
         calcData.chars.mc = { tags: [] };
         calcData.wSkills = [
-            { value: 10, statName: "hp", affects: "all", requiresWeaponSlot: "mh", addedBy: "mhAwk", sourceSlot: "mh" },
-            { value: 20, statName: "hp", affects: "all", requiresWeaponSlot: "mh", addedBy: "wp1Awk", sourceSlot: "wp1" },
-            { value: 30, statName: "hp", affects: "all", requiresWeaponSlot: "mh", addedBy: "mhAwk" },
-            { value: 40, statName: "hp", affects: "all", requiresWeaponSlot: "mh", addedBy: "mhAwk", sourceSlot: "wp1" }
+            { value: 10, statName: "hp", target: "all", source: { slot: "mh" }, addedBy: "mhAwk", sourceSlot: "mh" },
+            { value: 20, statName: "hp", target: "all", source: { slot: "mh" }, addedBy: "wp1Awk", sourceSlot: "wp1" },
+            { value: 30, statName: "hp", target: "all", source: { slot: "mh" }, addedBy: "mhAwk" },
+            { value: 40, statName: "hp", target: "all", source: { slot: "mh" }, addedBy: "mhAwk", sourceSlot: "wp1" }
         ];
     `, calculator.context);
     assert.equal(vm.runInContext('calcCharStats("mc")[0].value', calculator.context), 40);
@@ -300,7 +300,7 @@ test("Revans Mk II defense reduces damage from the element each weapon has advan
     }
     const combined = JSON.parse(vm.runInContext(`
         calcData.chars.char1 = { tags: ["element:fire"] };
-        calcData.wSkills = [{ statName: "wind reduction", value: 28, affects: "element:fire", frame: "grid" }];
+        calcData.wSkills = [{ statName: "wind reduction", value: 28, target: { element: "fire" }, frame: "grid" }];
         addAwakeningStats({ id: "wp1" }, { awakening: "revansmkII", element: "fire" }, "defense");
         JSON.stringify(calcCharStats("char1").find(s => s.statName === "wind reduction").value);
     `, calculator.context));
@@ -314,8 +314,8 @@ test("party slot targeting maps MC and character IDs to 1-based party positions"
         JSON.stringify(calcCharStats(${JSON.stringify(charSlot)}).map(({ statName, value }) => [statName, value]));
     `, calculator.context));
     vm.runInContext(`
-        for (const [affectsSlot, value] of [[1, 10], [2, 20], [3, 30], [4, 40]]) {
-            calcData.wSkills.push({ value, statName: "hp", affects: "all", affectsSlot, addedBy: "mh", frame: "grid" });
+        for (const [slot, value] of [[1, 10], [2, 20], [3, 30], [4, 40]]) {
+            calcData.wSkills.push({ value, statName: "hp", target: { slot }, addedBy: "mh", frame: "grid" });
         }
     `, calculator.context);
 
@@ -411,7 +411,7 @@ test("Dark Opus third skills resolve boostable picks by weapon and gate Divine k
     calculator.addSkill("Dark Opus 3:strife:earth:optimus");
     assert.equal(calculator.warnings, 0);
     assert.deepEqual([...new Set(calculator.skills.map(s => s.boostedBy))], ["Lifetree's", "Mountain's"]);
-    assert.ok(calculator.skills.every(s => s.affects === "element:earth"));
+    assert.ok(calculator.skills.every(s => s.target.element === "earth"));
 
     const calculate = () => Object.fromEntries(JSON.parse(vm.runInContext(`
         calcData.chars.mc = { tags: [] };
@@ -526,13 +526,13 @@ test("crit-only stats need a 100% grid crit rate or a crit buff", () => {
 
     // crit and crit (sp) are not combined, but either reaching 100 activates crit-only stats.
     vm.runInContext(`
-        calcData.wSkills.push({ value: 60, statName: "crit", affects: "all", addedBy: "wp2", frame: "grid" });
-        calcData.wSkills.push({ value: 70, statName: "crit (sp)", affects: "all", addedBy: "wp3", frame: "grid" });
+        calcData.wSkills.push({ value: 60, statName: "crit", target: "all", addedBy: "wp2", frame: "grid" });
+        calcData.wSkills.push({ value: 70, statName: "crit (sp)", target: "all", addedBy: "wp3", frame: "grid" });
     `, calculator.context);
     assert.equal(calculate()["dmg supp"], undefined);
-    vm.runInContext(`calcData.wSkills.push({ value: 30, statName: "crit (sp)", affects: "all", addedBy: "wp4", frame: "grid" });`, calculator.context);
+    vm.runInContext(`calcData.wSkills.push({ value: 30, statName: "crit (sp)", target: "all", addedBy: "wp4", frame: "grid" });`, calculator.context);
     assert.equal(calculate()["dmg supp"], 70000);
-    vm.runInContext(`calcData.wSkills.pop(); calcData.wSkills.push({ value: 40, statName: "crit", affects: "all", addedBy: "wp4", frame: "grid" });`, calculator.context);
+    vm.runInContext(`calcData.wSkills.pop(); calcData.wSkills.push({ value: 40, statName: "crit", target: "all", addedBy: "wp4", frame: "grid" });`, calculator.context);
     assert.equal(calculate()["dmg supp"], 70000);
 });
 
@@ -540,7 +540,7 @@ test("grid stats above their caps become overskills", () => {
     const calculator = createCalculator();
     const calculate = stats => Object.fromEntries(JSON.parse(vm.runInContext(`
         calcData.chars.char1 = { tags: ["element:dark"] };
-        calcData.wSkills = ${JSON.stringify(stats)}.map(([statName, value, frame = "grid"]) => ({ statName, value, affects: "all", frame }));
+        calcData.wSkills = ${JSON.stringify(stats)}.map(([statName, value, frame = "grid"]) => ({ statName, value, target: "all", frame }));
         JSON.stringify(calcCharStats("char1").map(({ statName, value }) => [statName, value]));
     `, calculator.context)));
     const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
@@ -780,4 +780,58 @@ test("Deathstrike, Fourth Pursuit and Deceitful Fallacy are mutually exclusive",
     // A 100% aura makes Pursuit 24 and the Deathstrikes 18: Pursuit alone applies.
     vm.runInContext(`calcData.sSkills = [{ value: 100, aura: "Hoarfrost's" }];`, calculator.context);
     assert.equal(bonusDmg(), 24);
+});
+
+test("targets match every key, any value in a list, the MC flag and the party slot", () => {
+    const { context } = createCalculator();
+    const matches = (target, tags, slot = 2) => vm.runInContext(
+        `matchesTarget(${JSON.stringify(target)}, ${JSON.stringify(tags)}, ${slot})`, context);
+    const waterGunner = ["element:water", "weapon:gun", "weapon:sabre"];
+    assert.equal(matches("all", []), true);
+    assert.equal(matches(undefined, waterGunner), false);
+    assert.equal(matches({ element: "water" }, waterGunner), true);
+    assert.equal(matches({ element: ["fire", "water"] }, waterGunner), true);
+    assert.equal(matches({ element: "water", weapon: ["bow", "gun"] }, waterGunner), true);
+    assert.equal(matches({ element: "fire", weapon: ["bow", "gun"] }, waterGunner), false);
+    assert.equal(matches({ element: "water", weapon: "bow" }, waterGunner), false);
+    assert.equal(matches({ mc: true }, waterGunner), false);
+    assert.equal(matches({ mc: true }, ["mc", ...waterGunner], 3), true);
+    assert.equal(matches({ element: "water", slot: 2 }, waterGunner, 2), true);
+    assert.equal(matches({ element: "water", slot: [1, 3] }, waterGunner, 2), false);
+});
+
+test("skill data stats use target, source and when with known keys", () => {
+    const { context } = createCalculator();
+    const problems = JSON.parse(vm.runInContext(`(() => {
+        const targetKeys = new Set(["element", "weapon", "race", "mc", "slot"]);
+        const sourceKeys = new Set(["slot"]);
+        const whenKeys = new Set(["crit", "mainAllies", "elementAura"]);
+        const oldKeys = ["affects", "requires", "affectsSlot", "requiresWeaponSlot", "requiresCrit", "requiresMainAllies", "mainSummonOnly", "requiresAura"];
+        const problems = [];
+        const checkTarget = (target, where) => {
+            if (target === "all") return;
+            if (!target || typeof target !== "object" || Array.isArray(target)) problems.push(where + ": target must be \\"all\\" or an object");
+            else for (const key of Object.keys(target)) if (!targetKeys.has(key)) problems.push(where + ": unknown target key " + key);
+        };
+        const visit = (value, where) => {
+            if (Array.isArray(value)) return value.forEach((v, i) => visit(v, where + "[" + i + "]"));
+            if (!value || typeof value !== "object") return;
+            if (typeof value.statName === "string") {
+                // aura boosts apply grid-wide through their aura, not to a target
+                if (value.aura === undefined) checkTarget(value.target, where);
+                for (const key of oldKeys) if (key in value) problems.push(where + ": old key " + key);
+                for (const key of Object.keys(value.source ?? {})) if (!sourceKeys.has(key)) problems.push(where + ": unknown source key " + key);
+                for (const key of Object.keys(value.when ?? {})) if (!whenKeys.has(key)) problems.push(where + ": unknown when key " + key);
+                if (value.when?.mainAllies) checkTarget(value.when.mainAllies.target, where + ".when.mainAllies");
+                return;
+            }
+            for (const [key, v] of Object.entries(value)) visit(v, where + "." + key);
+        };
+        visit(weaponSkillData, "weaponSkillData");
+        visit(weaponAwakeningData, "weaponAwakeningData");
+        visit(summonAuraData, "summonAuraData");
+        visit(characterPassiveData, "characterPassiveData");
+        return JSON.stringify(problems);
+    })()`, context));
+    assert.deepEqual(problems, []);
 });

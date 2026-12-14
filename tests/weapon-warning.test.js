@@ -78,7 +78,7 @@ function createGrid() {
         enableCalcs = true;
         hideDropdown = () => {};
         teamData.wp1Uncap = "4";
-        weaponSkillData["Known Skill"] = [{ statName: "might", affects: "all", value: 1 }];
+        weaponSkillData["Known Skill"] = [{ statName: "might", target: "all", value: 1 }];
         weapons = {
             missing: {
                 skill1: { name: "Missing Skill A", icon: "a" },

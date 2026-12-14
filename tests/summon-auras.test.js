@@ -103,7 +103,7 @@ test("only the highest HP boost from sub auras applies", () => {
 test("summon stats are listed apart from grid stats and do not count toward grid caps", () => {
     const calculator = createCalculator();
     calculator.run(`
-        weaponSkillData["Test Elemental ATK"] = [{ statName: "ele atk", affects: "all", value: 50 }];
+        weaponSkillData["Test Elemental ATK"] = [{ statName: "ele atk", target: "all", value: 50 }];
         addWeaponSkillCalcData({ name: "Test Elemental ATK" }, "wp1");
     `);
     calculator.equip("s-main", ids.belialSummer, 4);
@@ -145,7 +145,7 @@ test("Odious summon main auras grow with each equipped Odious weapon of their el
     assert.equal(boost(3), 120);
     assert.equal(boost(5), 180);
     // The boosted aura applies to Odious weapon skills.
-    calculator.run(`calcData.wSkills = [{ value: 10, statName: "odious might", affects: "all", boostedBy: "Taboo Doomfire's", frame: "grid" }];`);
+    calculator.run(`calcData.wSkills = [{ value: 10, statName: "odious might", target: "all", boostedBy: "Taboo Doomfire's", frame: "grid" }];`);
     assert.deepEqual(calculator.stats(), [["odious might", 10 * (1 + 180 / 100), "grid"]]);
 });
 

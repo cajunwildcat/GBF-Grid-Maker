@@ -47,9 +47,9 @@ test("character aura boosts apply as main or sub allies and are not capped", () 
     const calculator = createCalculator();
     // 100 is the grid cap of fire omega; the 20 from Michael and 10 from Chichiri go past it.
     calculator.run(`calcData.wSkills = [
-        { value: 100, statName: "fire omega", aura: "Ironflame's", affects: "all", frame: "grid" },
-        { value: 10, statName: "omega might", boostedBy: "Ironflame's", affects: "all", frame: "grid" },
-        { value: 10, statName: "might", boostedBy: "Inferno's", affects: "all", frame: "grid" }
+        { value: 100, statName: "fire omega", aura: "Ironflame's", target: "all", frame: "grid" },
+        { value: 10, statName: "omega might", boostedBy: "Ironflame's", target: "all", frame: "grid" },
+        { value: 10, statName: "might", boostedBy: "Inferno's", target: "all", frame: "grid" }
     ];`);
     calculator.add("char1", ids.michael);
     calculator.add("char4", ids.chichiri);
@@ -120,7 +120,7 @@ test("Ilsa (Formal) grants effects in order by the number of Gun- or Bow-special
 
 test("character stats don't count toward grid caps or overskills", () => {
     const calculator = createCalculator(["element:wind"]);
-    calculator.run(`calcData.wSkills = [{ value: 75, statName: "da", affects: "all", frame: "grid" }];`);
+    calculator.run(`calcData.wSkills = [{ value: 75, statName: "da", target: "all", frame: "grid" }];`);
     calculator.add("char1", ids.niyon, 6, "t2");
     const stats = calculator.stats();
     assert.equal(stats["da|grid"], 75);

@@ -733,7 +733,7 @@ function renderGridStats() {
     }
 
     const slots = ["mc", "char1", "char2", "char3"];
-    // Every main ally's tags are set before any stats are calculated: some passives count main allies (requiresMainAllies).
+    // Every main ally's tags are set before any stats are calculated: some passives count main allies (when.mainAllies).
     const buttons = slots.map(slot => {
         const button = document.querySelector(`#${slot}`);
         if (!button.dataset.itemId) return null;
@@ -742,7 +742,7 @@ function renderGridStats() {
             const job = classes?.[button.dataset.itemId];
             const proficiencies = job?.weapons;
             calcData.chars[slot] = {
-                // "mc" marks the main character wherever they sit in the party, for MC-only skills (requires: ["mc"]).
+                // "mc" marks the main character wherever they sit in the party, for MC-only skills (target: { mc: true }).
                 tags: [
                     "mc",
                     ...(mainhand ? [`element:${mainhand.element}`] : []),
