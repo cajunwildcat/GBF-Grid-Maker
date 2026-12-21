@@ -11,7 +11,7 @@ const ids = {
 
 function createCalculator() {
     const context = vm.createContext({ document: { querySelector: () => null, querySelectorAll: () => [] } });
-    for (const file of ["skillData.js", "calcData.js"]) {
+    for (const file of ["mods.js", "skillData.js", "calcData.js"]) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
     }
     vm.runInContext(`
@@ -69,7 +69,7 @@ test("summon auras use the highest listed level at or below the summon's uncap",
     calculator.equip("s-sub1", ids.agni, 5);
     assert.deepEqual(calculator.stats(), []);
     calculator.equip("s-sub1", ids.agni, 6, "t1");
-    assert.deepEqual(calculator.stats(), [["ele atk", 10, "summon"], ["hp", 10, "summon"]]);
+    assert.deepEqual(calculator.stats(), [["elem atk", 10, "summon"], ["hp", 10, "summon"]]);
 });
 
 test("sub auras apply from every non-main summon slot and once per summon", () => {
@@ -87,7 +87,7 @@ test("sub auras apply from every non-main summon slot and once per summon", () =
 
     // A main aura and a sub aura of the same summon both apply.
     calculator.equip("s-main", ids.wilnas, 4);
-    assert.deepEqual(calculator.stats(), [["ele atk", 140, "summon"]]);
+    assert.deepEqual(calculator.stats(), [["elem atk", 140, "summon"]]);
     assert.equal(calculator.auras()["Fire's"], 10);
 });
 
@@ -103,19 +103,19 @@ test("only the highest HP boost from sub auras applies", () => {
 test("summon stats are listed apart from grid stats and do not count toward grid caps", () => {
     const calculator = createCalculator();
     calculator.run(`
-        weaponSkillData["Test Elemental ATK"] = [{ statName: "ele atk", target: "all", value: 50 }];
+        weaponSkillData["Test Elemental ATK"] = [{ statName: "elem atk", target: "all", value: 50 }];
         addWeaponSkillCalcData({ name: "Test Elemental ATK" }, "wp1");
     `);
     calculator.equip("s-main", ids.belialSummer, 4);
-    assert.deepEqual(calculator.stats(), [["ele atk", 40, "grid"], ["ele atk", 130, "summon"]]);
+    assert.deepEqual(calculator.stats(), [["elem atk", 40, "grid"], ["elem atk", 130, "summon"]]);
 });
 
 test("summon auras that scale with turns or need an HP threshold use the grid stats inputs", () => {
     const calculator = createCalculator();
     calculator.equip("s-main", ids.sethlans, 0);
-    assert.deepEqual(calculator.stats(100, 1), [["ele atk", 60, "summon"]]);
-    assert.deepEqual(calculator.stats(100, 3), [["ele atk", 68, "summon"]]);
-    assert.deepEqual(calculator.stats(100, 50), [["ele atk", 100, "summon"]]);
+    assert.deepEqual(calculator.stats(100, 1), [["elem atk", 60, "summon"]]);
+    assert.deepEqual(calculator.stats(100, 3), [["elem atk", 68, "summon"]]);
+    assert.deepEqual(calculator.stats(100, 50), [["elem atk", 100, "summon"]]);
 
     calculator.run(`calcData.chars.char1 = { tags: ["element:wind"] };`);
     calculator.equip("s-main", ids.agni, 0);
@@ -145,8 +145,8 @@ test("Odious summon main auras grow with each equipped Odious weapon of their el
     assert.equal(boost(3), 120);
     assert.equal(boost(5), 180);
     // The boosted aura applies to Odious weapon skills.
-    calculator.run(`calcData.wSkills = [{ value: 10, statName: "odious might", target: "all", boostedBy: "Taboo Doomfire's", frame: "grid" }];`);
-    assert.deepEqual(calculator.stats(), [["odious might", 10 * (1 + 180 / 100), "grid"]]);
+    calculator.run(`calcData.wSkills = [{ value: 10, statName: "od might", target: "all", boostedBy: "Taboo Doomfire's", frame: "grid" }];`);
+    assert.deepEqual(calculator.stats(), [["od might", 10 * (1 + 180 / 100), "grid"]]);
 });
 
 test("supplemental damage from Robur summons and Belial is mutual-highest", () => {
@@ -169,5 +169,5 @@ test("Optimus summons' transcended Elemental ATK applies only as the main summon
     assert.deepEqual(calculator.stats(), []);
     assert.equal(calculator.auras()["Inferno's"], 170);
     calculator.equip("s-main", ids.agni, 6, "t4");
-    assert.deepEqual(calculator.stats(), [["ele atk", 30, "summon"]]);
+    assert.deepEqual(calculator.stats(), [["elem atk", 30, "summon"]]);
 });

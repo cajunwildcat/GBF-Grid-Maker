@@ -111,8 +111,8 @@ needed for now. They may be added if the calculator tracks those bonuses.
 main and sub auras of 321 SSR summons. These rules map the wiki wording to grid
 stats:
 
-- "Elemental ATK" and "<element> ATK" are `ele atk`; "Normal ATK" and
-  "<element> allies' ATK" are `might`.
+- "Elemental ATK" and "<element> ATK" are `elem atk`; "Normal ATK" and
+  "<element> allies' ATK" are `normal might`.
 - "Damage dealt against <element> foes" (Arcarum sub auras) is `elem dmg amp`.
 - Supplemental damage based on the foe's max HP is counted at its damage cap
   (`dmg supp`), only for allies at or above the HP the aura requires. Only

@@ -8,7 +8,13 @@ let calcData = {
     wSkills: [],
     sSkills: [],
 };
-let enableCalcs = true;
+// Grid stats and the skill cap verifier are under development, so they are only available on the beta site, which GitHub Pages
+// serves from the /beta/ folder. The URL decides, so merging beta into main needs no change here. While false, the settings don't offer the Grid Stats panel (whose
+// Verifier button is the only way to open the verifier), a saved choice of it falls back to none, and gridStatsShown (main.js)
+// is false, so no grid stat calculations or warnings run. Tests turn it on.
+let gridStatsAvailable = typeof location !== "undefined" && /\/beta(\/|$)/.test(location.pathname);
+// Grid stat calculations run only while set; updateGridStatsEnabled (main.js) keeps it equal to gridStatsActive().
+let enableCalcs = gridStatsAvailable;
 // Stat frames that are not capped and don't count toward grid caps or overskills: summon auras and character passives.
 const uncappedFrames = new Set(["summon", "character"]);
 
@@ -105,10 +111,10 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
         return s;
     });
 
-    // Stats with when: { crit: true } apply only to guaranteed critical hits: 100% from the other grid "crit" stats or, separately,
-    // from the "crit (sp)" stats (the two are not added together), or a crit buff.
+    // Stats with when: { crit: true } apply only to guaranteed critical hits: 100% from the other grid crit rate stats or, separately,
+    // from the crit rate (sp) stats (the two are not added together), or a crit buff.
     const critTotal = statName => wSkills.filter(s => !s.when?.crit && s.statName === statName).reduce((sum, s) => sum + s.value, 0);
-    if (!buffCrit && critTotal("crit") < 100 && critTotal("crit (sp)") < 100) wSkills = wSkills.filter(s => !s.when?.crit);
+    if (!buffCrit && critTotal(MODS.crit_rate) < 100 && critTotal(MODS.crit_rate_sp) < 100) wSkills = wSkills.filter(s => !s.when?.crit);
 
     // Mutual-highest stats: of the sources sharing a mutualHighest category, only the highest applies. Stats with the same
     // mutualHighestGroup add together and compete as one source; any other stat is a source of its own.
@@ -149,11 +155,11 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
 // Overskills convert the grid (not summon) part of a stat above its grid cap into another stat. Sources that use only
 // whole points of the excess are floored first (101.3 crit counts as 101). An overskill applies only from a value of 1.
 const overskillData = {
-    "crit dmg": { sources: { "crit": 0.5 }, wholePoints: true },
-    "overskill hp": { sources: { "hp": 0.05 } },
+    [MODS.crit_dmg]: { sources: { [MODS.crit_rate]: 0.5 }, wholePoints: true },
+    [MODS.overskill_hp]: { sources: { [MODS.hp]: 0.05 } },
     // dmg cap and dmg cap (sp) are converted separately: 25 and 7 give 5 points, 25 and 25 give 10.
-    "dmg cap pen": { sources: { "dmg cap": 0.5, "dmg cap (sp)": 0.5 }, wholePoints: true },
-    "added hit": { sources: { "da": 0.4, "ta": 0.6 } }
+    [MODS.dmg_cap_pen]: { sources: { [MODS.dmg_cap]: 0.5, [MODS.dmg_cap_sp]: 0.5 }, wholePoints: true },
+    [MODS.added_hit]: { sources: { [MODS.da]: 0.4, [MODS.ta]: 0.6 } }
 };
 
 // overcaps: the grid value above the cap of each stat. Returns overskill stats (frame "overskill"), capped.
@@ -225,7 +231,7 @@ function addSummonAuraCalc(summonSlot, summonID, uncap) {
     calcData.sSkills.push(...levels[level].filter(effect => matchesSource(effect, summonSlot)).map(effect => ({
         ...effect,
         // Only the highest HP boost from sub auras applies (e.g. Red Hare and The Devil).
-        ...(auraType === "sub" && effect.statName === "hp" ? { mutualHighest: "summon sub hp", mutualHighestGroup: summonSlot } : {}),
+        ...(auraType === "sub" && effect.statName === MODS.hp ? { mutualHighest: "summon sub hp", mutualHighestGroup: summonSlot } : {}),
         addedBy: summonSlot,
         summonId: String(summonID),
         auraType,
@@ -372,11 +378,11 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         if (skillNumber === "2") {
             if (selection === "def") {
                 const value = { 10: 10, 15: 15, 20: 20 }[skillLevel];
-                if (value !== undefined) skill.push({ value, statName: "def", target: "all" });
+                if (value !== undefined) skill.push({ value, statName: MODS.def, target: "all" });
             } else if (selection === "hp") {
-                skill.push({ value: 10000, statName: "hp (flat)", target: { element: "<element>" } });
+                skill.push({ value: 10000, statName: MODS.hp_flat, target: { element: "<element>" } });
             } else if (selection === "amp") {
-                skill.push({ value: 10, statName: "null amp", target: { element: "<element>" } });
+                skill.push({ value: 10, statName: MODS.null_amp, target: { element: "<element>" } });
             } else if (elementNames.includes(selection)) {
                 skill.push({ value: 30, statName: `${selection} reduction`, target: { element: "<element>" } });
             }
@@ -446,7 +452,7 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         push(getSkillLevelStats(skillTable?.[`${size} omega`], skillLevel) ?? getSkillLevelStats(skillTable?.[size], skillLevel), {
             element: omegaMods[boost].toLowerCase(),
             boost,
-            statName: name => name === "might" || name === "enmity" ? `omega ${name}` : name
+            statName: name => ({ [MODS.normal_might]: MODS.omega_might, [MODS.normal_enmity]: MODS.omega_enmity })[name] ?? name
         });
     }
     //optimus boostable mods

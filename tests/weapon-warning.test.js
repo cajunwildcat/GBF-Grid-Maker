@@ -71,14 +71,14 @@ function createGrid() {
         },
         window: {}
     });
-    for (const file of ["skillData.js", "calcData.js", "searchOptions.js", "main.js"]) {
+    for (const file of ["mods.js", "skillData.js", "calcData.js", "searchOptions.js", "main.js"]) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
     }
     vm.runInContext(`
         enableCalcs = true;
         hideDropdown = () => {};
         teamData.wp1Uncap = "4";
-        weaponSkillData["Known Skill"] = [{ statName: "might", target: "all", value: 1 }];
+        weaponSkillData["Known Skill"] = [{ statName: "normal might", target: "all", value: 1 }];
         weapons = {
             missing: {
                 skill1: { name: "Missing Skill A", icon: "a" },

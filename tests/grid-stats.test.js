@@ -75,10 +75,11 @@ function createGrid() {
             storage[key] = value;
         }
     });
-    for (const file of ["skillData.js", "calcData.js", "searchOptions.js", "main.js", "sortable.js"]) {
+    for (const file of ["mods.js", "skillData.js", "calcData.js", "searchOptions.js", "main.js", "sortable.js"]) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
     }
     vm.runInContext(`
+        gridStatsAvailable = enableCalcs = true;
         characters = {
             fire: { element: "Fire", weapon: ["Axe"], race: ["Human"] },
             water: { element: "Water", weapon: ["Spear"], race: ["Draph"] }
@@ -119,21 +120,21 @@ function createGrid() {
 test("grid stats display party-specific results rounded without changing calculated values", () => {
     const grid = createGrid();
     grid.run(`
-        weaponSkillData["Test Display"] = [{ statName: "might", target: { element: "fire" }, value: 1.644 }];
+        weaponSkillData["Test Display"] = [{ statName: "normal might", target: { element: "fire" }, value: 1.644 }];
         weapons.sword.skill1 = { name: "Test Display", lvl: 0 };
         weapons.sword.skill2 = null;
         setRightSideContent("stats");
         renderGridStats();
     `);
     const [head, body] = grid.elements["grid-stats-table"].children;
-    assert.deepEqual(body.children.map(row => row.children[0].textContent), ["might"]);
+    assert.deepEqual(body.children.map(row => row.children[0].textContent), ["normal might"]);
     const icons = head.children[0].children.slice(1).map(cell => cell.children[0]);
     assert.match(icons[0].src, /classes\/square\/class\.webp$/);
     assert.match(icons[1].src, /characters\/square\/fire\.webp$/);
     assert.equal(icons[3].src, "assets/empty-char-s.webp");
     const row = body.children[0];
     assert.deepEqual(row.children.slice(1).map(cell => cell.textContent), ["1.64", "1.64", "0", undefined]);
-    const actual = grid.run('calcCharStats("char1").find(s => s.statName === "might").value');
+    const actual = grid.run('calcCharStats("char1").find(s => s.statName === "normal might").value');
     assert.ok(Math.abs(actual - 1.644) < 1e-10);
 
     grid.elements.char1.dataset.itemId = "water";
@@ -148,7 +149,7 @@ test("grid stats highlight capped values without rounding up to the cap", () => 
         weaponSkillData["Test Caps"] = [
             { statName: "crit", target: { element: "fire" }, value: 110 },
             { statName: "crit", target: { element: "water" }, value: 99.999 },
-            { statName: "might", target: { element: "fire" }, value: 1000 }
+            { statName: "normal might", target: { element: "fire" }, value: 1000 }
         ];
         weapons.sword.skill1 = { name: "Test Caps", lvl: 0 };
         weapons.sword.skill2 = null;
@@ -161,7 +162,7 @@ test("grid stats highlight capped values without rounding up to the cap", () => 
     assert.equal(crit.children[3].textContent, "100");
     assert.equal(crit.children[3].classList.contains("capped-stat"), false);
     assert.equal(crit.children[4].classList.contains("capped-stat"), false);
-    const might = rows.find(row => row.children[0].textContent === "might");
+    const might = rows.find(row => row.children[0].textContent === "normal might");
     assert.equal(might.children[2].classList.contains("capped-stat"), false);
 });
 
@@ -200,7 +201,7 @@ test("MC awakening targeting uses both class proficiencies, not the mainhand typ
     assert.equal(row("skill dmg cap").children[1].textContent, "0");
     grid.run('classes.class.weapons = ["Spear", "Dagger"]; renderGridStats()');
     assert.equal(row("ex might").children[1].textContent, "0");
-    assert.equal(row("might").children[1].textContent, "10");
+    assert.equal(row("normal might").children[1].textContent, "10");
     assert.equal(row("skill dmg cap").children[1].textContent, "20");
     assert.equal(row("ta").children[1].textContent, "0");
 });
@@ -327,7 +328,7 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
     const grid = createGrid();
     grid.run(`
         weaponSkillData["Test HP"] = [{ statName: "crit", target: "all", value: info => 100 - info.hp }];
-        weaponSkillData["Test Turn"] = [{ statName: "might", target: "all", value: info => info.turn * 1.644 }];
+        weaponSkillData["Test Turn"] = [{ statName: "normal might", target: "all", value: info => info.turn * 1.644 }];
         weapons.sword.skill1 = { name: "Test HP", lvl: 0 };
         weapons.sword.skill2 = { name: "Test Turn", lvl: 0 };
         renderGridStats();
@@ -337,7 +338,7 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
     const hp = table.children[0].children[1].children[2].children[0];
     const row = name => table.children[1].children.find(entry => entry.children[0].textContent === name);
     assert.equal(turn.value, 1);
-    assert.deepEqual(row("might").children.slice(1).map(cell => cell.textContent), ["1.64", "1.64", "1.64", undefined]);
+    assert.deepEqual(row("normal might").children.slice(1).map(cell => cell.textContent), ["1.64", "1.64", "1.64", undefined]);
     hp.valueAsNumber = 50;
     hp.oninput();
     turn.valueAsNumber = 3;
@@ -345,10 +346,10 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
     assert.equal(grid.timers.size, 1);
     assert.equal([...grid.timers.values()][0].delay, 150);
     assert.equal(row("crit").children[2].textContent, "0");
-    assert.equal(row("might").children[2].textContent, "1.64");
+    assert.equal(row("normal might").children[2].textContent, "1.64");
     grid.flushTimers();
     assert.equal(row("crit").children[2].textContent, "50");
-    assert.deepEqual(row("might").children.slice(1).map(cell => cell.textContent), ["4.93", "4.93", "4.93", undefined]);
+    assert.deepEqual(row("normal might").children.slice(1).map(cell => cell.textContent), ["4.93", "4.93", "4.93", undefined]);
 
     for (const invalid of [0, -1, 2.5, NaN, Number.MAX_SAFE_INTEGER + 1]) {
         turn.valueAsNumber = invalid;
@@ -365,7 +366,7 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
     grid.run("renderGridStats()");
     assert.equal(grid.timers.size, 0);
     assert.equal(turn.value, 2);
-    assert.equal(row("might").children[2].textContent, "3.29");
+    assert.equal(row("normal might").children[2].textContent, "3.29");
 });
 
 test("the Arcarum checkbox recalculates every party member with the arcarum input", () => {
@@ -463,7 +464,7 @@ test("grid stat calculations stop and clear while another right side panel is sh
     const warning = grid.context.document.createElement("img");
     warning.classList.add("missing-skill-warning");
     grid.elements.wp1.appendChild(warning);
-    grid.run('calcData.wSkills.push({ statName: "might", addedBy: "mh" })');
+    grid.run('calcData.wSkills.push({ statName: "normal might", addedBy: "mh" })');
 
     grid.run('setRightSideContent("wiki")');
     assert.equal(grid.run("enableCalcs"), false);
@@ -802,4 +803,18 @@ test("main and support summons without main aura data show a warning while grid 
 
     grid.run(`gridInputContextMenu(null, document.querySelector("#s-support"), true)`);
     assert.equal(warning("s-support"), null);
+});
+
+test("grid stats are available only on the beta site", () => {
+    const available = location => {
+        const context = vm.createContext({ location });
+        for (const file of ["mods.js", "skillData.js", "calcData.js"]) {
+            vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
+        }
+        return vm.runInContext("gridStatsAvailable", context);
+    };
+    assert.equal(available({ pathname: "/GBF-Grid-Maker/" }), false);
+    assert.equal(available({ pathname: "/GBF-Grid-Maker/index.html" }), false);
+    assert.equal(available({ pathname: "/GBF-Grid-Maker/beta/" }), true);
+    assert.equal(available({ pathname: "/GBF-Grid-Maker/beta/index.html" }), true);
 });

@@ -307,16 +307,18 @@ describe("browser UI", { skip: browserSkipReason, timeout: 300000 }, () => {
             select.value = "gran";
             select.dispatchEvent(new Event("change"));
             const side = document.querySelector("#right-side-select");
-            side.value = "stats";
+            side.value = "wiki";
             side.dispatchEvent(new Event("change"));
         });
         assert.match(await page.evaluate(() => mc.style.backgroundImage), /_0\.webp/, "switching to Gran changes the class art");
-        assert.equal(await page.evaluate(() => document.querySelector("#grid-stats").classList.contains("hide")), false);
+        assert.equal(await page.evaluate(() => document.querySelector("#wiki-controls").classList.contains("hide")), false);
+        assert.equal(await page.evaluate(() => !!document.querySelector('#right-side-select option[value="stats"]') === gridStatsAvailable), true,
+            "Grid Stats is offered only while it is available");
         await page.press("Escape");
         assert.equal(await page.evaluate(() => !!document.querySelector("#help-popup")), false, "Escape closes the popup");
 
         await page.openApp();
-        assert.deepEqual(await page.evaluate(() => [djeeta, rightSideContent]), [false, "stats"]);
+        assert.deepEqual(await page.evaluate(() => [djeeta, rightSideContent]), [false, "wiki"]);
     }));
 
     it("opens an item's wiki page with a middle click", () => withPage(async page => {

@@ -20,7 +20,7 @@ function createCalculator() {
             }
         }
     });
-    for (const file of ["skillData.js", "calcData.js"]) {
+    for (const file of ["mods.js", "skillData.js", "calcData.js"]) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
     }
     vm.runInContext(`
@@ -56,7 +56,7 @@ test("HP-dependent weapon skills retain full precision through character calcula
     const calculator = createCalculator();
     vm.runInContext(`
         weaponSkillData["Test Precision"] = [
-            { statName: "might", target: "all", value: info => info.hp * 0.1234567 }
+            { statName: "normal might", target: "all", value: info => info.hp * 0.1234567 }
         ];
     `, calculator.context);
     calculator.addSkill("Test Precision");
@@ -75,7 +75,7 @@ test("unknown skills and missing skill levels warn without adding stats", () => 
     const calculator = createCalculator();
     vm.runInContext(`
         weaponSkillData["Test Missing Level"] = {
-            10: [{ statName: "might", target: "all", value: 1 }]
+            10: [{ statName: "normal might", target: "all", value: 1 }]
         };
     `, calculator.context);
     calculator.addSkill("Unknown Skill");
@@ -93,7 +93,7 @@ test("optimus Tyranny II uses massive size while other II skills keep their size
     calculator.addSkill("Zion's Tyranny II");
     calculator.addSkill("Zion's Tyranny", "wp2");
     assert.equal(calculator.warnings, 1);
-    assert.deepEqual(calculator.skills.filter(s => s.addedBy === "wp1").map(s => [s.statName, s.value]), [["might", 25.5], ["hp cut", 10]]);
+    assert.deepEqual(calculator.skills.filter(s => s.addedBy === "wp1").map(s => [s.statName, s.value]), [["normal might", 25.5], ["hp cut", 10]]);
 
     const sl15 = createCalculator();
     vm.runInContext(`teamData.wp2Uncap = "4";`, sl15.context);
@@ -101,7 +101,7 @@ test("optimus Tyranny II uses massive size while other II skills keep their size
     sl15.addSkill("Zion's Aegis II", "wp2");
     assert.equal(sl15.warnings, 0);
     assert.deepEqual(sl15.skills.map(s => [s.addedBy, s.statName, s.value]), [
-        ["wp1", "might", 23], ["wp1", "hp cut", 10], ["wp2", "hp", 24]
+        ["wp1", "normal might", 23], ["wp1", "hp cut", 10], ["wp2", "hp", 24]
     ]);
 });
 
@@ -205,14 +205,14 @@ test("awakening totals apply to the intended elements and weapon types without m
         addAwakeningStats({ id: "wp1" }, { awakening: "celestial", element: "fire", type: "sabre" }, "attack");
         addAwakeningStats({ id: "wp2" }, { awakening: "revansmkII", element: "Fire", type: "axe" }, "attack");
     `);
-    assert.deepEqual(result("char1"), [["might", 45], ["ex might", 20], ["ta", 5], ["ele atk", 15], ["na dmg cap", 5]]);
-    assert.deepEqual(result("char2"), [["might", 10], ["ex might", 10], ["ta", 5], ["na dmg cap", 5]]);
-    assert.deepEqual(result("char3"), [["might", 35], ["ex might", 10], ["ele atk", 15]]);
+    assert.deepEqual(result("char1"), [["normal might", 45], ["ex might", 20], ["ta", 5], ["elem atk", 15], ["na dmg cap", 5]]);
+    assert.deepEqual(result("char2"), [["normal might", 10], ["ex might", 10], ["ta", 5], ["na dmg cap", 5]]);
+    assert.deepEqual(result("char3"), [["normal might", 35], ["ex might", 10], ["elem atk", 15]]);
     run(`addAwakeningStats({ id: "wp1" }, { awakening: "celestial", type: "axe" }, "skill dmg")`);
     assert.deepEqual(result("char2"), []);
-    assert.deepEqual(result("char3"), [["might", 45], ["ex might", 20], ["ele atk", 15], ["skill dmg cap", 10], ["skill dmg supp", 20000]]);
+    assert.deepEqual(result("char3"), [["normal might", 45], ["ex might", 20], ["elem atk", 15], ["skill dmg cap", 10], ["skill dmg supp", 20000]]);
     run(`addAwakeningStats({ id: "wp1" }, { awakening: "celestial", type: "axe" }, "empty")`);
-    assert.deepEqual(result("char3"), [["might", 35], ["ex might", 10], ["ele atk", 15]]);
+    assert.deepEqual(result("char3"), [["normal might", 35], ["ex might", 10], ["elem atk", 15]]);
 });
 
 test("Exo attack is mainhand-only while special affects every ally in any slot", () => {
@@ -227,7 +227,7 @@ test("Exo attack is mainhand-only while special affects every ally in any slot",
     run(`addAwakeningStats({ id: "mh" }, { awakening: "exo" }, "attack")`);
     assert.deepEqual(result(), [["ex might", 20], ["dmg cap", 10]]);
     run(`addAwakeningStats({ id: "wp1" }, { awakening: "exo" }, "special")`);
-    assert.deepEqual(result(), [["might", 20], ["ex might", 20], ["hp", 20], ["dmg cap", 10]]);
+    assert.deepEqual(result(), [["normal might", 20], ["ex might", 20], ["hp", 20], ["dmg cap", 10]]);
 });
 
 test("Proving Grounds and Revans metadata keys preserve their different element targeting", () => {
@@ -239,15 +239,15 @@ test("Proving Grounds and Revans metadata keys preserve their different element 
         addAwakeningStats({ id: "wp2" }, { pageName: "Extinction Blade", awakening: "10star", element: "fire" }, "attack");
         JSON.stringify(["char1", "char2"].map(slot => calcCharStats(slot).map(s => [s.statName, s.value])));
     `, calculator.context));
-    assert.deepEqual(values, [[["might", 35], ["ex might", 15]], [["ex might", 15]]]);
+    assert.deepEqual(values, [[["normal might", 35], ["ex might", 15]], [["ex might", 15]]]);
 });
 
 test("each World awakening targets either listed proficiency without double counting", () => {
     const calculator = createCalculator();
     for (const [name, category, type, first, second, stat, value, might] of [
         ["Worldscathing Leon", "leon", "attack", "gun", "katana", "na dmg cap", 10, "ex might"],
-        ["Worldstorming Aetos", "aetos", "skill", "dagger", "spear", "skill dmg cap", 20, "might"],
-        ["Worldbreaking Tauros", "tauros", "skill", "melee", "harp", "skill dmg cap", 20, "might"],
+        ["Worldstorming Aetos", "aetos", "skill", "dagger", "spear", "skill dmg cap", 20, "normal might"],
+        ["Worldbreaking Tauros", "tauros", "skill", "melee", "harp", "skill dmg cap", 20, "normal might"],
         ["Worldvexing Angelos", "angelos", "attack", "axe", "staff", "na dmg cap", 10, "ex might"],
         ["Worldforging Moros", "moros", "ca", "sabre", "bow", "ca dmg cap", 20, "ex might"]
     ]) {
@@ -271,7 +271,7 @@ test("remaining awakening types use their full totals and exclude flat HP and AT
         ["pg", "defense", [["def", 20]]],
         ["10star", "defense", [["hp", 55], ["def", 15]]],
         ["revansmkII", "defense", [["hp", 55], ["heal cap", 5], ["def", 15], ["debuff res", 5], ["wind reduction", 5]]],
-        ["rowv", "attack", [["might", 35]]],
+        ["rowv", "attack", [["normal might", 35]]],
         ["grand", "skill", [["skill dmg cap", 25], ["skill dmg", 20]]],
         ["grand", "healing", [["heal cap", 30], ["debuff res", 10]]]
     ]) {
@@ -495,8 +495,8 @@ test("Sephira Salire boosts N.A. cap and enmity, more in Arcarum with HP DMG", (
     calculator.addSkill("Sephira Salire Tenebris");
     assert.equal(calculator.warnings, 0);
     // Enmity at 50% HP is coefficient * (1 + 2 * 0.5) * 0.5.
-    assert.deepEqual(calculate(false), { enmity: 15, "hp dmg": 0, "na dmg cap": 3 });
-    assert.deepEqual(calculate(true), { enmity: 40, "hp dmg": 40, "na dmg cap": 10 });
+    assert.deepEqual(calculate(false), { "normal enmity": 15, "hp dmg": 0, "na dmg cap": 3 });
+    assert.deepEqual(calculate(true), { "normal enmity": 40, "hp dmg": 40, "na dmg cap": 10 });
 });
 
 test("New World Foundation first skills are mainhand-only until SL15", () => {
@@ -603,8 +603,8 @@ test("Ancestral weapon skills scale by skill level and HP for their element", ()
         calcData.chars.char1 = { tags: ${JSON.stringify(tags)} };
         JSON.stringify(calcCharStats("char1", ${hp}).map(({ statName, value }) => [statName, value]));
     `, calculator.context)));
-    assert.deepEqual(stats(["element:fire"], 0), { enmity: 56.25, "dmg supp": 60000 });
-    assert.deepEqual(stats(["element:fire"], 100), { enmity: 0, "dmg supp": 10000 });
+    assert.deepEqual(stats(["element:fire"], 0), { "normal enmity": 56.25, "dmg supp": 60000 });
+    assert.deepEqual(stats(["element:fire"], 100), { "normal enmity": 0, "dmg supp": 10000 });
     assert.deepEqual(stats(["element:dark"], 50), { "ca dmg supp": 350000 });
 });
 
@@ -627,7 +627,7 @@ test("Vitiation, Execration and Guile count weapons with matching Taboo skills",
     const stats = charSlot => Object.fromEntries(JSON.parse(vm.runInContext(
         `JSON.stringify(calcCharStats("${charSlot}").map(({ statName, value }) => [statName, value]))`, calculator.context)));
     // Two fire weapons have Taboo Doomfire's skills; the Doomfire's aura does not boost Vitiation or Execration.
-    assert.deepEqual(stats("char1"), { "ex might": 8, "dmg cap (sp)": 4, "ca dmg amp": 6, "ca dmg cap (sp)": 3 });
+    assert.deepEqual(stats("char1"), { "ex might": 8, "dmg cap (sp)": 4, "ca dmg amp": 6, "sp ca dmg cap": 3 });
     // Guile counts the one Allowater's Taboo weapon and is boosted by the Allowater's aura.
     vm.runInContext(`
         calcData.chars.char2 = { tags: ["element:water"] };
@@ -664,9 +664,9 @@ test("standardized event weapon skills resolve their element and MC mainhand res
         calcData.chars.char1 = { tags: ${JSON.stringify(tags)} };
         JSON.stringify(calcCharStats("char1").map(({ statName, value }) => [statName, value]));
     `, calculator.context)));
-    assert.deepEqual(stats(["mc", "element:fire"]), { "ex might": 15, da: 20, ta: 10, hp: 12, "ca dmg": 20 });
+    assert.deepEqual(stats(["mc", "element:fire"]), { "ex might": 15, da: 20, ta: 10, hp: 12, "weapon ca dmg": 20 });
     assert.deepEqual(stats(["element:fire"]), { "ex might": 15, hp: 12 });
-    assert.deepEqual(stats(["mc", "element:water"]), { da: 20, ta: 10, "ca dmg": 20 });
+    assert.deepEqual(stats(["mc", "element:water"]), { da: 20, ta: 10, "weapon ca dmg": 20 });
 });
 
 test("Memoria Azuria boosts every ally and light allies as the mainhand", () => {
@@ -751,7 +751,7 @@ test("beast positional skills target only the matching-element ally in their par
         JSON.stringify(calcCharStats(${JSON.stringify(charSlot)}).map(({ statName, value }) => [statName, value]));
     `, calculator.context)));
     // char1 is party slot 2; Insignia's turn damage is not boosted.
-    assert.deepEqual(stats("char1", ["element:fire"]), { might: 36, "turn dmg": 5 });
+    assert.deepEqual(stats("char1", ["element:fire"]), { "normal might": 36, "turn dmg": 5 });
     assert.deepEqual(stats("char2", ["element:fire"]), {});
     // char3 is party slot 4; the charge bar penalty is not boosted.
     assert.deepEqual(stats("char3", ["element:water"]), { "bonus dmg": 24, "charge bar gain": -30 });

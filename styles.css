@@ -1058,3 +1058,273 @@ ul {
         }
     }
 }
+/* Saved teams (savedTeams.js) */
+#saved-teams {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+
+    .ui-button {
+        font-size: 16px;
+        padding: 2px 9px;
+
+        &:disabled {
+            opacity: 0.5;
+        }
+    }
+
+    /* Both labels share one cell, so the button is as wide as the wider one and never shifts the row */
+    #save-team-button {
+        display: inline-grid;
+
+        > span {
+            grid-area: 1 / 1;
+        }
+
+        .saved-label,
+        &.saved > span:not(.saved-label) {
+            visibility: hidden;
+        }
+
+        &.saved .saved-label {
+            visibility: visible;
+        }
+
+        /* Saving disables the button; keep "Saved!" readable */
+        &.saved:disabled {
+            opacity: 1;
+        }
+    }
+}
+
+#saved-teams-popup {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: white;
+
+    #saved-teams-dialog {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        box-sizing: border-box;
+        width: min(900px, 96vw);
+        max-height: 86vh;
+        padding: 20px 26px;
+        border-radius: 1.2em;
+        background-color: #292929;
+
+        #close-popup-button {
+            top: 12px;
+            right: 12px;
+            font-size: 1.2em;
+            padding: 2px 8px;
+        }
+
+        h2 {
+            margin: 0;
+        }
+    }
+
+    #save-team-form {
+        display: flex;
+        gap: 8px;
+
+        input {
+            flex: 1;
+            font-size: 16px;
+            font-family: Georgia, serif;
+            padding: 4px 8px;
+        }
+
+        .ui-button {
+            font-size: 16px;
+            padding: 2px 14px;
+        }
+    }
+
+    #saved-teams-body {
+        display: flex;
+        gap: 16px;
+        min-height: 0;
+    }
+
+    #saved-teams-list {
+        flex: 0 0 240px;
+        min-height: 120px;
+        max-height: 60vh;
+        overflow-y: auto;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+
+        li {
+            display: flex;
+            align-items: center;
+            border-radius: 6px;
+
+            &:hover, &:focus-within {
+                background-color: #3d3d3d;
+            }
+
+            &.current .saved-team-name::after {
+                content: " •";
+                color: #f0a040;
+            }
+        }
+
+        .saved-team-name {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            padding: 6px 8px;
+            border: none;
+            background: none;
+            color: inherit;
+            font: 16px Georgia, serif;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .delete-team-button {
+            padding: 4px 8px;
+            border: none;
+            background: none;
+            color: #e04848;
+            font-size: 16px;
+            cursor: pointer;
+            opacity: 0.6;
+
+            &:hover, &:focus-visible {
+                opacity: 1;
+            }
+        }
+
+        .saved-teams-empty {
+            padding: 6px 8px;
+            color: #aaa;
+        }
+    }
+
+    /* Fixed size, so hovering teams never resizes the popup */
+    #saved-teams-preview {
+        flex: none;
+        box-sizing: border-box;
+        width: 560px;
+        height: 310px;
+        padding: 12px;
+        display: flex;
+        /* Teams are drawn from the top left, so slots sit in the same place whatever the team holds */
+        align-items: flex-start;
+        justify-content: flex-start;
+
+        .saved-teams-hint,
+        .saved-team-preview.empty {
+            margin: auto;
+        }
+        border-radius: 8px;
+        background-color: #1e1e1e;
+        color: #aaa;
+    }
+}
+
+/* A small copy of the grid: party row, then weapons with summons to their right (main summon, 2×2 callable, 2 sub) */
+.saved-team-preview {
+    display: grid;
+    grid-template-areas: "party party" "weapons summons";
+    grid-template-columns: auto auto;
+    justify-content: start;
+    align-items: start;
+    gap: 10px 14px;
+
+    &.empty {
+        display: block;
+        padding: 20px;
+        text-align: center;
+    }
+
+    > div > div {
+        overflow: hidden;
+        border-radius: 3px;
+        background-color: #333;
+    }
+
+    img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .saved-team-preview-party {
+        grid-area: party;
+        display: flex;
+        gap: 3px;
+
+        > div {
+            width: 55px;
+            height: 100px;
+        }
+    }
+
+    .saved-team-preview-weapons {
+        grid-area: weapons;
+        display: grid;
+        /* The mainhand spans three rows (126px), at its art's 110:231 ratio */
+        grid-template-columns: 60px repeat(3, 70px);
+        /* The extra grid's row is always reserved */
+        grid-template-rows: repeat(4, 40px);
+        gap: 3px;
+
+        > div:first-child {
+            grid-row: span 3;
+        }
+
+        /* Extra grid weapons go under the sub weapons */
+        > div:nth-child(11) {
+            grid-column-start: 2;
+        }
+    }
+
+    .saved-team-preview-summons {
+        grid-area: summons;
+        display: grid;
+        /* Sized to the summon grid's art: main summon 137:245 (spanning 91px), callable 130:98, sub 130:74 */
+        grid-template-columns: 51px repeat(2, 58px);
+        grid-template-rows: 44px 44px 33px;
+        gap: 3px;
+
+        /* Main summon spans the callable summons; sub summons sit below them */
+        > div:first-child {
+            grid-row: span 2;
+        }
+
+        > div:nth-child(6) {
+            grid-column-start: 2;
+        }
+    }
+}
+
+@media (max-width: 700px) {
+    #saved-teams-popup #saved-teams-body {
+        flex-direction: column;
+    }
+
+    #saved-teams-popup #saved-teams-list {
+        flex-basis: auto;
+        max-height: 30vh;
+    }
+
+    #saved-teams-popup #saved-teams-preview {
+        width: 100%;
+        overflow-x: auto;
+    }
+}
+
+#open-verifier-button {
+    margin-left: auto;
+}

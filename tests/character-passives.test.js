@@ -8,7 +8,7 @@ const ids = { michael: "3040440000", chichiri: "3040525000", koku: "3040571000",
 
 function createCalculator(tags = ["element:fire"]) {
     const context = vm.createContext({ document: { querySelector: () => null, querySelectorAll: () => [] } });
-    for (const file of ["skillData.js", "calcData.js"]) {
+    for (const file of ["mods.js", "skillData.js", "calcData.js"]) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
     }
     vm.runInContext(`
@@ -49,7 +49,7 @@ test("character aura boosts apply as main or sub allies and are not capped", () 
     calculator.run(`calcData.wSkills = [
         { value: 100, statName: "fire omega", aura: "Ironflame's", target: "all", frame: "grid" },
         { value: 10, statName: "omega might", boostedBy: "Ironflame's", target: "all", frame: "grid" },
-        { value: 10, statName: "might", boostedBy: "Inferno's", target: "all", frame: "grid" }
+        { value: 10, statName: "normal might", boostedBy: "Inferno's", target: "all", frame: "grid" }
     ];`);
     calculator.add("char1", ids.michael);
     calculator.add("char4", ids.chichiri);
@@ -57,7 +57,7 @@ test("character aura boosts apply as main or sub allies and are not capped", () 
     calculator.add("char2", ids.koku);
     const stats = calculator.stats();
     assert.equal(stats["omega might|grid"], 23); // 130% boost
-    assert.equal(stats["might|grid"], 12); // 20% boost
+    assert.equal(stats["normal might|grid"], 12); // 20% boost
     // Aura boosts are not listed as stats.
     assert.equal(Object.keys(stats).some(key => key.endsWith("|character")), false);
 });
@@ -72,7 +72,7 @@ test("main-ally-only passives apply only from char1–char3 and at their uncap",
     calculator.add("char1", ids.niyon, 6, "t1");
     assert.deepEqual(calculator.stats(), {});
     calculator.add("char1", ids.niyon, 6, "t2");
-    assert.deepEqual(calculator.stats(), { "perpetuity atk|character": 10, "da|character": 20, "ta|character": 10, "def|character": 30 });
+    assert.deepEqual(calculator.stats(), { "perpetuity|character": 10, "da|character": 20, "ta|character": 10, "def|character": 30 });
     calculator.add("char1", ids.niyon, 6, "t5");
     assert.equal(calculator.stats()["dmg cap|character"], 10);
     calculator.run(`calcData.cSkills = [];`);
