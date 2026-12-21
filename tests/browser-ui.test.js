@@ -1,21 +1,18 @@
 // Drives the grid maker in a real headless browser with real mouse and keyboard input: searching and
 // choosing items, the uncap, transcendence, awakening, BF and selectable skill controls, quick summons,
 // toggles, drag and drop, the wiki panel, settings, Copy URL and Generate Image.
-const { describe, it, before, after } = require("node:test");
+const { it } = require("node:test");
 const assert = require("node:assert/strict");
-const { browserSkipReason } = require("./helpers/browser.js");
-const { launchBrowser, openGridMaker } = require("./helpers/grid-page.js");
+const { describeInBrowsers } = require("./helpers/browser.js");
+const { openGridMaker } = require("./helpers/grid-page.js");
 const { differences } = require("./helpers/diff.js");
 
-describe("browser UI", { skip: browserSkipReason, timeout: 300000 }, () => {
-    let browser;
-    before(async () => { browser = await launchBrowser(); });
-    after(async () => { await browser?.close(); });
+describeInBrowsers("browser UI", { timeout: 300000 }, browser => {
 
     // Opens a fresh page for one test and closes it afterwards.
     async function withPage(options, fn) {
         if (typeof options === "function") [options, fn] = [{}, options];
-        const page = await openGridMaker(browser, options);
+        const page = await openGridMaker(browser(), options);
         try {
             await fn(page);
             assert.deepEqual(await page.evaluate(() => window.__test.errors), [], "page errors");
@@ -161,7 +158,7 @@ describe("browser UI", { skip: browserSkipReason, timeout: 300000 }, () => {
         assert.match(url, /\.t3/);
         assert.equal(await page.evaluate(() => document.querySelector("#export-url-button").textContent), "Copied!");
 
-        const reopened = await openGridMaker(browser, { query: new URL(url).search });
+        const reopened = await openGridMaker(browser(), { query: new URL(url).search });
         try {
             assert.deepEqual(differences(before, await reopened.evaluate(() => __grid.snapshot())), [], "opening the copied link");
         } finally {

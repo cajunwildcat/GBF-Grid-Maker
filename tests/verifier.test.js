@@ -1,18 +1,15 @@
 // The skill cap verifier popout linked to the grid maker (verifierLink.js, verifier/grid-link.js) and saved teams
 // (savedTeams.js), in a real headless browser. The test pages stub window.open, so the verifier is embedded in a frame,
 // which links to its parent like a popup links to its opener.
-const { describe, it, before, after } = require("node:test");
+const { it } = require("node:test");
 const assert = require("node:assert/strict");
-const { browserSkipReason } = require("./helpers/browser.js");
-const { launchBrowser, openGridMaker } = require("./helpers/grid-page.js");
+const { describeInBrowsers } = require("./helpers/browser.js");
+const { openGridMaker } = require("./helpers/grid-page.js");
 
-describe("verifier popout and saved teams", { skip: browserSkipReason, timeout: 300000 }, () => {
-    let browser;
-    before(async () => { browser = await launchBrowser(); });
-    after(async () => { await browser?.close(); });
+describeInBrowsers("verifier popout and saved teams", { timeout: 300000 }, browser => {
 
     async function withPage(fn) {
-        const page = await openGridMaker(browser);
+        const page = await openGridMaker(browser());
         // Grid stats, which the verifier needs, are turned off in the app until they are finished.
         await page.evaluate(() => { gridStatsAvailable = true; });
         try {

@@ -52,7 +52,7 @@ Run the tests from the repository root with Node.js:
 node --test
 ```
 
-The browser tests drive the app in headless Chrome or Edge (set `CHROME_PATH` if it is not found; they are skipped without a browser). They read item data and images from a The-GrandCypher checkout next to this repository, or from `GRANDCYPHER_DIR`, and fall back to GitHub Pages. Known import/export gaps they find are reported as `todo` tests.
+The browser tests drive the app in headless Chrome or Edge, and the UI tests also in Firefox (set `CHROME_PATH` or `FIREFOX_PATH` if a browser is not found; its tests are skipped without it). They read item data and images from a The-GrandCypher checkout next to this repository, or from `GRANDCYPHER_DIR`, and fall back to GitHub Pages. Known import/export gaps they find are reported as `todo` tests.
 
 # TODO:
 - Add more aliases to `aliases.js` and `weights.js`
