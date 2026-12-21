@@ -481,6 +481,10 @@ function setupStaticButtons() {
         }
     }
 
+    if (typeof setupSavedTeams === "function") setupSavedTeams();
+    const verifierButton = document.querySelector("#open-verifier-button");
+    if (verifierButton) verifierButton.onclick = () => openVerifier();
+
     //url exports
     document.querySelector("#export-url-button").onclick = (e) => {
         navigator.clipboard.writeText(exportURL());
@@ -540,7 +544,8 @@ function setupStaticButtons() {
     document.querySelector("#help-button").onclick = showHelpPopup;
 
     const savedRightSideContent = getSetLocalStorage("rightSideContent");
-    setRightSideContent(["none", "wiki", "stats"].includes(savedRightSideContent)
+    const rightSideOptions = gridStatsOffered() ? ["none", "wiki", "stats"] : ["none", "wiki"];
+    setRightSideContent(rightSideOptions.includes(savedRightSideContent)
         ? savedRightSideContent : getSetLocalStorage("showWiki") === true ? "wiki" : "none");
     if (getSetLocalStorage("lang") == "jp") toggleLang("jp");
     enforcePossibleGrid = getSetLocalStorage("enforcePossibleGrid") === true;
@@ -578,26 +583,38 @@ function toggleLang(lang) {
     document.querySelectorAll(".weapon-skill[data-skill-enlabel]").forEach(skill => {
         setWeaponSkillTooltip(skill, jp ? skill.dataset.skillJplabel : skill.dataset.skillEnlabel);
     });
+    if (typeof updateSaveTeamButton === "function") updateSaveTeamButton();
 }
 
 function setRightSideContent(content) {
     rightSideContent = content;
     getSetLocalStorage("rightSideContent", content);
     document.querySelector("#wiki-controls").classList.toggle("hide", content !== "wiki");
-    document.querySelector("#grid-stats").classList.toggle("hide", content !== "stats");
+    document.querySelector("#grid-stats").classList.toggle("hide", content !== "stats" || !gridStatsOffered());
     updateGridStatsEnabled();
 }
 
-function gridStatsActive() {
-    return rightSideContent === "stats" && !gridStatsPausedForImage;
+// Whether grid stats and the verifier can be used (gridStatsAvailable, calcData.js).
+function gridStatsOffered() {
+    return typeof gridStatsAvailable !== "undefined" && gridStatsAvailable;
 }
 
-// Grid stat calculations, and the missing-skill warnings they produce, run only while the stats panel is
-// shown and no URL-requested image is being generated. renderGridStats rebuilds both when they resume.
+// Grid stats are shown on the right side, or sent to the verifier popout (verifierLink.js). Never while they are not offered.
+function gridStatsShown() {
+    if (!gridStatsOffered()) return false;
+    return rightSideContent === "stats" || (typeof verifierOpen === "function" && verifierOpen());
+}
+
+function gridStatsActive() {
+    return gridStatsShown() && !gridStatsPausedForImage;
+}
+
+// Grid stat calculations, and the missing-skill warnings they produce, run only while the stats panel or the verifier popout
+// is shown and no URL-requested image is being generated. renderGridStats rebuilds both when they resume.
 // Arcarum battles have no support summon: while grid stats assume Arcarum, the support summon is hidden (but kept, so it
 // returns when Arcarum is turned off) and its aura is left out of the calculations.
 function supportSummonExcluded() {
-    return gridStatsArcarum && rightSideContent === "stats";
+    return gridStatsArcarum && gridStatsShown();
 }
 
 function updateSupportSummonVisibility() {
@@ -733,7 +750,7 @@ function renderGridStats() {
     }
 
     const slots = ["mc", "char1", "char2", "char3"];
-    // Every main ally's tags are set before any stats are calculated: some passives count main allies (requiresMainAllies).
+    // Every main ally's tags are set before any stats are calculated: some passives count main allies (when.mainAllies).
     const buttons = slots.map(slot => {
         const button = document.querySelector(`#${slot}`);
         if (!button.dataset.itemId) return null;
@@ -742,7 +759,7 @@ function renderGridStats() {
             const job = classes?.[button.dataset.itemId];
             const proficiencies = job?.weapons;
             calcData.chars[slot] = {
-                // "mc" marks the main character wherever they sit in the party, for MC-only skills (requires: ["mc"]).
+                // "mc" marks the main character wherever they sit in the party, for MC-only skills (target: { mc: true }).
                 tags: [
                     "mc",
                     ...(mainhand ? [`element:${mainhand.element}`] : []),
@@ -780,6 +797,7 @@ function renderGridStats() {
             dirtySlots.clear();
             gridStatsInputTimer = null;
             renderRows();
+            if (typeof sendVerifierData === "function") sendVerifierData();
         }, 150);
     };
     const turnInput = document.querySelector("#grid-stats-turn");
@@ -885,6 +903,7 @@ function renderGridStats() {
         });
     }
     renderRows();
+    if (typeof sendVerifierData === "function") sendVerifierData();
 }
 
 function showHelpPopup() {
@@ -905,7 +924,7 @@ function showHelpPopup() {
         <select id="right-side-select">
             <option value="none" data-enlabel="None" data-jplabel="なし" ${rightSideContent === "none" ? "selected" : ""}></option>
             <option value="wiki" data-enlabel="Wiki Import/Export" data-jplabel="Wiki インポート・エクスポート" ${rightSideContent === "wiki" ? "selected" : ""}></option>
-            <option value="stats" data-enlabel="Grid Stats" data-jplabel="編成ステータス" ${rightSideContent === "stats" ? "selected" : ""}></option>
+            ${gridStatsOffered() ? `<option value="stats" data-enlabel="Grid Stats" data-jplabel="編成ステータス" ${rightSideContent === "stats" ? "selected" : ""}></option>` : ""}
         </select>
         <div class="setting-label"><span data-enlabel="Enforce Possible Grid" data-jplabel="編成制限を適用"></span><button type="button" class="setting-help" id="possible-grid-help">?</button></div><input type=checkbox id="possible-grid-toggle" ${enforcePossibleGrid ? "checked" : ""}/>
         <label for="mc-gender-select" data-enlabel="MC" data-jplabel="主人公"></label>
@@ -2635,7 +2654,8 @@ async function loadGridImages(root, timeoutMs = 20000) {
         function visit(element) {
             const style = getComputedStyle(element);
             if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return;
-            const src = element instanceof HTMLImageElement && (element.currentSrc || element.src);
+            // Not currentSrc: until a changed src has loaded, it can still be the previous image (Firefox).
+            const src = element instanceof HTMLImageElement && element.src;
             if (src) images.set(element, src);
             for (const match of style.backgroundImage.matchAll(/url\(["']?(.*?)["']?\)/g)) {
                 if (!backgrounds.has(match[1])) backgrounds.set(match[1], []);
@@ -2676,9 +2696,30 @@ async function fetchDataURL(url, signal) {
     });
 }
 
+// Sets an image's src and waits until it is the image being shown. SnapDOM copies currentSrc, which in
+// Firefox stays the previous URL until the new one has loaded; decode() alone can resolve for the
+// previous image, and SnapDOM would then fetch that URL again.
+async function setImageSource(img, src) {
+    await new Promise(resolve => {
+        function done(event) {
+            // Ignore a late event from the previous image.
+            if (event.type === "load" && img.currentSrc !== img.src) return;
+            img.removeEventListener("load", done);
+            img.removeEventListener("error", done);
+            resolve();
+        }
+        img.addEventListener("load", done);
+        img.addEventListener("error", done);
+        img.src = src;
+    });
+    // SnapDOM sizes images from their decoded dimensions.
+    await img.decode().catch(() => { });
+}
+
 async function captureGrid(root, imageState) {
     const changedBackgrounds = new Map();
     const changedImages = [];
+    const loaded = [];
     for (const [url, elements] of imageState.backgrounds) {
         // Images that could not be loaded are left out instead of SnapDOM trying them again.
         const replacement = imageState.data.has(url) ? `url("${imageState.data.get(url)}")` : "none";
@@ -2700,14 +2741,13 @@ async function captureGrid(root, imageState) {
         saved.applied = element.style.getPropertyValue("background-image");
     }
     for (const [img, url] of imageState.images) {
-        if (!root.contains(img) || !imageState.data.has(url) || (img.currentSrc || img.src) !== url) continue;
+        if (!root.contains(img) || !imageState.data.has(url) || img.src !== url) continue;
         changedImages.push({ img, src: img.getAttribute("src"), srcset: img.getAttribute("srcset") });
         img.removeAttribute("srcset");
-        img.src = imageState.data.get(url);
+        loaded.push(setImageSource(img, imageState.data.get(url)));
     }
     try {
-        // SnapDOM sizes images from their decoded dimensions.
-        await Promise.all(changedImages.map(({ img }) => img.decode().catch(() => { })));
+        await Promise.all(loaded);
         return await snapdom(root, { filter: element => !(element instanceof HTMLImageElement && imageState.images.has(element) && !imageState.data.has(imageState.images.get(element))) });
     } finally {
         for (const [element, saved] of changedBackgrounds) {

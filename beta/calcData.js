@@ -8,7 +8,13 @@ let calcData = {
     wSkills: [],
     sSkills: [],
 };
-let enableCalcs = true;
+// Grid stats and the skill cap verifier are under development, so they are only available on the beta site, which GitHub Pages
+// serves from the /beta/ folder. The URL decides, so merging beta into main needs no change here. While false, the settings don't offer the Grid Stats panel (whose
+// Verifier button is the only way to open the verifier), a saved choice of it falls back to none, and gridStatsShown (main.js)
+// is false, so no grid stat calculations or warnings run. Tests turn it on.
+let gridStatsAvailable = typeof location !== "undefined" && /\/beta(\/|$)/.test(location.pathname);
+// Grid stat calculations run only while set; updateGridStatsEnabled (main.js) keeps it equal to gridStatsActive().
+let enableCalcs = gridStatsAvailable;
 // Stat frames that are not capped and don't count toward grid caps or overskills: summon auras and character passives.
 const uncappedFrames = new Set(["summon", "character"]);
 
@@ -16,21 +22,50 @@ function getSkillLevelStats(levels, skillLevel) {
     return levels?.[skillLevel] ?? null;
 }
 
-// Whether a character's tags match a target: its affects ("all", a tag, or a list of tags of which any one matches) and
-// its requires (a list of tags that must all match).
-function matchesCharTags({ affects, requires }, tags) {
-    return (affects === "all" || (Array.isArray(affects) ? affects.some(tag => tags.includes(tag)) : tags.includes(affects))) &&
-        (!requires || requires.every(tag => tags.includes(tag)));
+// Who a stat applies to (its target): "all", or an object whose keys must all match and whose list values match any one
+// value. Keys are character tag prefixes (element, weapon, race: { element: "water", weapon: ["gun", "bow"] } matches
+// "element:water" and either "weapon:gun" or "weapon:bow"), mc (true: only the main character, tagged "mc") and slot (the
+// 1-based party slot: MC is 1, char1 is 2, etc.). A stat without a target applies to no one.
+function matchesTarget(target, tags, partySlot) {
+    if (target === "all") return true;
+    if (!target) return false;
+    return Object.entries(target).every(([key, value]) => {
+        if (key === "mc") return tags.includes("mc") === value;
+        const values = [value].flat();
+        if (key === "slot") return values.includes(partySlot);
+        return values.some(v => tags.includes(`${key}:${v}`));
+    });
 }
 
-// The number of main allies (calcData.chars: mc and char1–char3) that match a target's affects and requires.
+// The 1-based party slot of a calcData.chars key: MC is 1, char1 is 2, etc.
+function partySlotOf(charSlot) {
+    return charSlot === "mc" ? 1 : /^char\d+$/.test(charSlot) ? Number(charSlot.slice(4)) + 1 : undefined;
+}
+
+// The grid slot a stat comes from: its weapon slot (awakenings record theirs as sourceSlot), summon slot or party slot.
+function sourceSlotOf(stat) {
+    return stat.sourceSlot ?? (stat.addedBy?.endsWith("Awk") ? stat.addedBy.slice(0, -3) : stat.addedBy);
+}
+
+// Where a stat's source must be equipped (source: { slot }, e.g. "mh" or "s-main").
+function matchesSource(stat, slot = sourceSlotOf(stat)) {
+    return !stat.source?.slot || stat.source.slot === slot;
+}
+
+// The number of main allies (calcData.chars: mc and char1–char3) that match a target.
 function mainAllyCount(target) {
-    return Object.values(calcData.chars).filter(char => matchesCharTags(target, char.tags)).length;
+    return Object.entries(calcData.chars).filter(([slot, char]) => matchesTarget(target, char.tags, partySlotOf(slot))).length;
+}
+
+// Conditions on the party or the grid (when): mainAllies ({ target, count }: at least count main allies match target).
+// when.crit is checked later, against the character's other crit stats.
+function meetsPartyConditions({ when }) {
+    return !when?.mainAllies || mainAllyCount(when.mainAllies.target) >= when.mainAllies.count;
 }
 
 function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit = false) {
     if (!enableCalcs) return;
-    const partySlot = charSlot === "mc" ? 1 : /^char\d+$/.test(charSlot) ? Number(charSlot.slice(4)) + 1 : undefined;
+    const partySlot = partySlotOf(charSlot);
     let skillInfo = {
         hp: hp,
         turn: turn,
@@ -43,10 +78,7 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
     let passives = [...activeSummonSkills(calcData.sSkills), ...calcData.cSkills];
     // Weapon skill stats, summon aura stats (frame "summon") and character passive stats (frame "character") that apply to this character.
     let wSkills = [...calcData.wSkills, ...passives.filter(s => s.statName)].filter(s =>
-        matchesCharTags(s, char.tags) &&
-        (!s.requiresMainAllies || mainAllyCount(s.requiresMainAllies) >= s.requiresMainAllies.count) &&
-        (!s.affectsSlot || s.affectsSlot === partySlot) &&
-        (!s.requiresWeaponSlot || (s.sourceSlot ?? (s.addedBy?.endsWith("Awk") ? s.addedBy.slice(0, -3) : s.addedBy)) === s.requiresWeaponSlot)
+        matchesTarget(s.target, char.tags, partySlot) && matchesSource(s) && meetsPartyConditions(s)
     );
     wSkills = wSkills.map(s => { return { ...s } });
 
@@ -70,8 +102,8 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
     // Apply aura boosts to weapon skills
     wSkills = wSkills.map(s => {
         if (typeof (s.value) == "function") {
-            // affects may also be a list of tags (e.g. World awakenings)
-            const element = typeof s.affects === "string" && s.affects.startsWith("element:") ? s.affects.slice(8) : undefined;
+            // the target's element, when it names exactly one
+            const element = typeof s.target?.element === "string" ? s.target.element : undefined;
             s.value = s.value({ ...skillInfo, element, weaponSlot: s.addedBy, omegaPrefix: s.omegaPrefix, tabooPrefix: s.tabooPrefix });
         }
         if (s.boostedBy) s.value = s.value + (s.value * (auraBoosts[s.boostedBy] || 0)) / 100;
@@ -79,10 +111,10 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
         return s;
     });
 
-    // Stats marked requiresCrit apply only to guaranteed critical hits: 100% from the other grid "crit" stats or, separately,
-    // from the "crit (sp)" stats (the two are not added together), or a crit buff.
-    const critTotal = statName => wSkills.filter(s => !s.requiresCrit && s.statName === statName).reduce((sum, s) => sum + s.value, 0);
-    if (!buffCrit && critTotal("crit") < 100 && critTotal("crit (sp)") < 100) wSkills = wSkills.filter(s => !s.requiresCrit);
+    // Stats with when: { crit: true } apply only to guaranteed critical hits: 100% from the other grid crit rate stats or, separately,
+    // from the crit rate (sp) stats (the two are not added together), or a crit buff.
+    const critTotal = statName => wSkills.filter(s => !s.when?.crit && s.statName === statName).reduce((sum, s) => sum + s.value, 0);
+    if (!buffCrit && critTotal(MODS.crit_rate) < 100 && critTotal(MODS.crit_rate_sp) < 100) wSkills = wSkills.filter(s => !s.when?.crit);
 
     // Mutual-highest stats: of the sources sharing a mutualHighest category, only the highest applies. Stats with the same
     // mutualHighestGroup add together and compete as one source; any other stat is a source of its own.
@@ -123,11 +155,11 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
 // Overskills convert the grid (not summon) part of a stat above its grid cap into another stat. Sources that use only
 // whole points of the excess are floored first (101.3 crit counts as 101). An overskill applies only from a value of 1.
 const overskillData = {
-    "crit dmg": { sources: { "crit": 0.5 }, wholePoints: true },
-    "overskill hp": { sources: { "hp": 0.05 } },
+    [MODS.crit_dmg]: { sources: { [MODS.crit_rate]: 0.5 }, wholePoints: true },
+    [MODS.overskill_hp]: { sources: { [MODS.hp]: 0.05 } },
     // dmg cap and dmg cap (sp) are converted separately: 25 and 7 give 5 points, 25 and 25 give 10.
-    "dmg cap pen": { sources: { "dmg cap": 0.5, "dmg cap (sp)": 0.5 }, wholePoints: true },
-    "added hit": { sources: { "da": 0.4, "ta": 0.6 } }
+    [MODS.dmg_cap_pen]: { sources: { [MODS.dmg_cap]: 0.5, [MODS.dmg_cap_sp]: 0.5 }, wholePoints: true },
+    [MODS.added_hit]: { sources: { [MODS.da]: 0.4, [MODS.ta]: 0.6 } }
 };
 
 // overcaps: the grid value above the cap of each stat. Returns overskill stats (frame "overskill"), capped.
@@ -196,10 +228,10 @@ function addSummonAuraCalc(summonSlot, summonID, uncap) {
     const level = summonAuraLevel(levels, uncap ?? 0);
     if (level === undefined) return;
     const uncapRank = summonUncapLevels.indexOf(level);
-    calcData.sSkills.push(...levels[level].filter(effect => !effect.mainSummonOnly || summonSlot === "s-main").map(effect => ({
+    calcData.sSkills.push(...levels[level].filter(effect => matchesSource(effect, summonSlot)).map(effect => ({
         ...effect,
         // Only the highest HP boost from sub auras applies (e.g. Red Hare and The Devil).
-        ...(auraType === "sub" && effect.statName === "hp" ? { mutualHighest: "summon sub hp", mutualHighestGroup: summonSlot } : {}),
+        ...(auraType === "sub" && effect.statName === MODS.hp ? { mutualHighest: "summon sub hp", mutualHighestGroup: summonSlot } : {}),
         addedBy: summonSlot,
         summonId: String(summonID),
         auraType,
@@ -237,13 +269,22 @@ function boostedSkillSize(skillType, tier) {
     return { "II": "medium", "III": "big", "IV": "big ii" }[tier] ?? "small";
 }
 
+// Resolves the "<element>" and "<weapon type>" placeholders of a target from its source weapon; a placeholder without a
+// value is kept.
+function resolveTarget(target, { element, weaponType }) {
+    if (!target || target === "all") return target;
+    const resolved = { ...target };
+    if (resolved.element === "<element>" && element) resolved.element = element;
+    if (resolved.weapon === "<weapon type>" && weaponType) resolved.weapon = weaponType;
+    return resolved;
+}
+
 // Stamps grid metadata on skill stats and resolves their "<element>" and "<weapon type>" targets.
 function gridSkillStats(stats, weaponSlot, { element, weaponType, boost, statName } = {}) {
     return stats.map(stat => {
         const result = {
             ...stat,
-            affects: stat.affects === "<element>" && element ? `element:${element}`
-                : stat.affects === "<weapon type>" && weaponType ? `weapon:${weaponType}` : stat.affects,
+            target: resolveTarget(stat.target, { element, weaponType }),
             addedBy: weaponSlot,
             frame: "grid"
         };
@@ -317,7 +358,7 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
             addWeaponSkillCalcData({ ...wSkillInfo, name }, weaponSlot);
             return;
         }
-        push(weaponSkillData["dark opus"][`3:${selection}`]?.map(({ requiresAura, ...stat }) => requiresAura
+        push(weaponSkillData["dark opus"][`3:${selection}`]?.map(({ when, ...stat }) => when?.elementAura
             ? { ...stat, value: info => HasElementalAuraBoost(info, element) ? stat.value : 0 }
             : stat));
     }
@@ -337,13 +378,13 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         if (skillNumber === "2") {
             if (selection === "def") {
                 const value = { 10: 10, 15: 15, 20: 20 }[skillLevel];
-                if (value !== undefined) skill.push({ value, statName: "def", affects: "all" });
+                if (value !== undefined) skill.push({ value, statName: MODS.def, target: "all" });
             } else if (selection === "hp") {
-                skill.push({ value: 10000, statName: "hp (flat)", affects: "<element>" });
+                skill.push({ value: 10000, statName: MODS.hp_flat, target: { element: "<element>" } });
             } else if (selection === "amp") {
-                skill.push({ value: 10, statName: "null amp", affects: "<element>" });
+                skill.push({ value: 10, statName: MODS.null_amp, target: { element: "<element>" } });
             } else if (elementNames.includes(selection)) {
-                skill.push({ value: 30, statName: `${selection} reduction`, affects: "<element>" });
+                skill.push({ value: 30, statName: `${selection} reduction`, target: { element: "<element>" } });
             }
         } else if (selection === "primal" || selection === "magna") {
             const aura = selection === "primal"
@@ -361,9 +402,8 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         push([...data[selection], ...data.common].map(([statName, value, mutualHighest]) => ({
             value: info => HasElementalAuraBoost(info, element) ? value : 0,
             statName: statName === "<advantage> reduction" ? `${elementAdvantage[element]} reduction` : statName,
-            affects: "<element>",
-            ...(mutualHighest ? { mutualHighest } : {}),
-            ...(upgraded ? {} : { requires: ["mc"] })
+            target: upgraded ? { element: "<element>" } : { element: "<element>", mc: true },
+            ...(mutualHighest ? { mutualHighest } : {})
         })), { element });
     }
     else if (/^(Sword|Dagger|Spear|Axe|Staff|Gun|Gauntlet|Bow|Harp|Katana) Voltage(?: II)?$/.test(skillName)) {
@@ -375,9 +415,9 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
     //beast weapons' positional skills, e.g. "Inferno's Second Insignia", for the ally in that party position
     else if (positional && optimusMods[positional[1]] && Object.hasOwn(weaponSkillData.positional, `${positional[2]} ${positional[3]}`.toLowerCase())) {
         const [, boost, position, family] = positional;
-        const affectsSlot = { First: 1, Second: 2, Third: 3, Fourth: 4 }[position];
+        const slot = { First: 1, Second: 2, Third: 3, Fourth: 4 }[position];
         const stats = getSkillLevelStats(weaponSkillData.positional[`${position} ${family}`.toLowerCase()], skillLevel);
-        push(stats?.map(stat => ({ ...stat, affectsSlot })), { element: optimusMods[boost].element.toLowerCase(), boost });
+        push(stats?.map(stat => ({ ...stat, target: stat.target === "all" ? { slot } : { ...stat.target, slot } })), { element: optimusMods[boost].element.toLowerCase(), boost });
     }
     //standardized event weapon first skills, e.g. "Armed Blaze"
     else if (skillNameParts.length === 2 && Object.hasOwn(weaponSkillData["event weapon"], skillNameParts[0]) && Object.hasOwn(eventWeaponElements, skillNameParts[1])) {
@@ -412,7 +452,7 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         push(getSkillLevelStats(skillTable?.[`${size} omega`], skillLevel) ?? getSkillLevelStats(skillTable?.[size], skillLevel), {
             element: omegaMods[boost].toLowerCase(),
             boost,
-            statName: name => name === "might" || name === "enmity" ? `omega ${name}` : name
+            statName: name => ({ [MODS.normal_might]: MODS.omega_might, [MODS.normal_enmity]: MODS.omega_enmity })[name] ?? name
         });
     }
     //optimus boostable mods
@@ -462,8 +502,7 @@ function addAwakeningStats(button, weapon, awk) {
     calcData.wSkills.push(...stats.map(s => ({
         ...s,
         statName: s.statName === "<advantage> reduction" ? `${resistedElement} reduction` : s.statName,
-        affects: s.affects === "<element>" ? `element:${weapon.element.toLowerCase()}`
-            : s.affects === "<weapon>" ? `weapon:${weapon.type.toLowerCase()}` : s.affects,
+        target: resolveTarget(s.target, { element: weapon.element?.toLowerCase(), weaponType: weapon.type?.toLowerCase() }),
         addedBy: `${button.id}Awk`,
         sourceSlot: button.id,
         frame: "grid"

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skill Cap Verifier - Grid Maker</title>
+    <script src="util.js"></script>
+    <script src="../mods.js"></script>
+    <script src="mc-classes.js"></script>
+    <script src="statuses.js"></script>
+    <script src="caps.js"></script>
+    <script src="calculator.js"></script>
+    <script src="ui.js"></script>
+    <script src="grid-link.js"></script>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/webp" href="assets/favicon.webp">
+    <!-- External libraries -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chosen/1.8.7/chosen.jquery.min.js" integrity="sha512-rMGGF4wg1R73ehtnxXBt5mbUfN9JUJwbk21KMlnLZDJh7BkPmeovBuddZCENJddHYYMkCh9hPFnPmS9sspki8g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chosen/1.8.7/chosen.min.css" integrity="sha512-yVvxUQV0QESBt1SyZbNJMAwyKvFTLMyXSyBHDO4BG5t7k/Lw34tyqlSDlKIrIENIzCl+RVUNjmCPG+V/GMesRw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <script src="chosen-alias-search.js"></script>
+    <script src=" https://cdn.jsdelivr.net/npm/tooltipster@4.2.8/dist/js/tooltipster.bundle.min.js "></script>
+    <link href=" https://cdn.jsdelivr.net/npm/tooltipster@4.2.8/dist/css/tooltipster.bundle.min.css " rel="stylesheet">
+</head>
+
+<body>
+    <dialog id="app-dialog" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-message">
+        <form id="app-dialog-form">
+            <h2 id="app-dialog-title"></h2>
+            <p id="app-dialog-message"></p>
+            <label id="app-dialog-input-label" hidden>
+                <span id="app-dialog-input-text"></span>
+                <input id="app-dialog-input" type="text" aria-describedby="app-dialog-error">
+            </label>
+            <p id="app-dialog-error" role="alert" hidden></p>
+            <label id="app-dialog-checkbox-label" hidden>
+                <input id="app-dialog-checkbox" type="checkbox">
+                <span id="app-dialog-checkbox-text"></span>
+            </label>
+            <div class="app-dialog-actions">
+                <button id="app-dialog-confirm" type="submit"></button>
+                <button id="app-dialog-cancel" type="button">Cancel</button>
+            </div>
+        </form>
+    </dialog>
+    <div id="mods-area">
+        <div id="grid-link">
+            <p id="grid-link-status" role="status">Waiting for the Grid Maker…</p>
+            <div id="active-char-buttons" role="group" aria-label="Active character"></div>
+            <div id="active-char-stats">
+                <span>HP <input id="grid-hp-input" type="number" min="0" max="100" step="any" aria-label="HP %" />%</span>
+                <span>Turn <input id="grid-turn-input" type="number" min="1" step="1" aria-label="Turn" /></span>
+                <span>Extra ATK <input id="extra-atk-input" type="number" step="1" value="0" aria-label="Extra ATK" title="ATK not calculated by the Grid Maker, e.g. EMP, awakening and Over Mastery bonuses" /></span>
+                <p id="active-char-summary"></p>
+            </div>
+        </div>
+        <div>
+            <select id="add-mod-row-select" class="chosen-select" data-placeholder="Add a mod +"></select>
+            <select id="add-status-col-select" class="chosen-select" data-placeholder="Add a Status"></select>
+        </div>
+        <div id="mods-table-overflow-wrapper">
+            <div id="status-list"></div>
+            <table id="mods-input-table">
+                <tr class="header-row">
+                    <th>Mod</th>
+                    <th>Grid</th>
+                    <th>Passive<br><button id="char-emp-import-button">Import<br>EMPs</button></th>
+                    <th>Buff</th>
+                </tr>
+            </table>
+        </div>
+    </div>
+    <div style="display:flex; flex-direction:column;">
+        <div id="mods-area-top">
+            <div>
+                <div id="elem-wonders">
+                    <span><img src="./assets/fire yupei.webp" class="wonder-image" /><input id="fire-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                    <span><img src="./assets/water yupei.webp" class="wonder-image" /><input id="water-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                    <span><img src="./assets/earth yupei.webp" class="wonder-image" /><input id="earth-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                    <span><img src="./assets/wind yupei.webp" class="wonder-image" /><input id="wind-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                    <span><img src="./assets/light yupei.webp" class="wonder-image" /><input id="light-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                    <span><img src="./assets/dark yupei.webp" class="wonder-image" /><input id="dark-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+
+                    <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="fire-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                    <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="water-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                    <span><img src="./assets/earth arcarum ring.webp" class="wonder-image" /><input id="earth-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                    <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="wind-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                    <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="light-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                    <span><img src="./assets/dark arcarum ring.webp" class="wonder-image" /><input id="dark-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                </div>
+                <span><img src="./assets/signum heredis.webp" class="wonder-image" /><input id="ele-atk-wonder-check" class="wonder-input" type="checkbox" checked /></span>
+                <span><img src="./assets/oppressus fragor.webp" class="wonder-image" /><input id="dmg-cap-wonder-check" class="wonder-input" type="checkbox" checked /></span>
+                <span><img src="./assets/symbolum amicitiae.webp" class="wonder-image" /><input id="amp-wonder-input" class="wonder-input" />
+                    <p>%</p>
+                </span>
+                <span><img src="./assets/Crew Ship.webp" class="wonder-image" /><input id="crew-ship-input" value="10" class="wonder-input" />
+                    <p>%</p>
+                </span>
+                <span><img src="./assets/Rainbow Reactor.webp" class="wonder-image" /><input id="crew-reactor-input" value="10" class="wonder-input" />
+                    <p>%</p>
+                </span>
+            </div>
+            <div>
+                <span>Hard Cap <select id="hard-cap-select">
+                        <option value="Hard6">6,600,000</option>
+                        <option value="Hard13" selected>13,100,000</option>
+                    </select></span>
+                <span>Elem Res <input id="elem-res-input" value="0" />
+                    <p>%</p>
+                </span>
+            </div>
+            <div>
+                <span>Enemy Elem <select id="enemy-elem-select">
+                        <option>Inferior</option>
+                        <option>Fire</option>
+                        <option>Water</option>
+                        <option>Earth</option>
+                        <option>Wind</option>
+                        <option>Light</option>
+                        <option>Dark</option>
+                        <option>Null</option>
+                    </select></span>
+                <span>
+                    <p>DEF</p> <input id="enemy-def-input" value="10" />
+                </span>
+                <span><img src="./assets/DEF Up.webp" /><input id="enemy-def-up-input" value="0" />
+                    <p>%</p>
+                </span>
+                <span><img src="./assets/DEF Down.webp" /><input id="enemy-def-down-input" value="0" />
+                    <p>%</p>
+                </span>
+                <span><img src="./assets/Unique DEF Down.webp" /><input id="def-down-sp-input" value="0" aria-label="Unique DEF Down" />
+                    <p>%</p>
+                </span>
+            </div>
+            <div>
+                <span>DMG Elem <select id="ally-dmg-elem-select">
+                        <option selected>Ally Elem</option>
+                        <option>Fire</option>
+                        <option>Water</option>
+                        <option>Earth</option>
+                        <option>Wind</option>
+                        <option>Light</option>
+                        <option>Dark</option>
+                        <option>Destruction</option>
+                        <option>Plain</option>
+                    </select></span>
+                <span><img src="./assets/Piercing Sight.webp" /><input id="piercing-sight-check" type="checkbox" /></span>
+                <span>DMG Type <select id="dmg-type-select">
+                        <option value=0>Normal Attack</option>
+                        <option value=1 selected>Skill</option>
+                        <option value=2>Charge Attack</option>
+                        <option value=3 disabled>Counter</option>
+                    </select></span>
+                <span hidden>Echo Mod <input id="echo-mod-input" value="0" /><p>%</p></span>
+                <span hidden>Flurry Count <input id="flurry-count-input" value="1" /></span>
+            </div>
+            <hr style="width: 100%;">
+            <div>
+                <span>Character <select id="mc-class-select" class="chosen-select"></select></span>
+                <span><select id="char-awk-select">
+                        <option>Balanced</option>
+                        <option>Attack</option>
+                        <option>Defense</option>
+                        <option>Multiattack</option>
+                    </select></span>
+            </div>
+            <div>
+                <span>Ally Elem <select id="ally-elem-select">
+                        <option>Fire</option>
+                        <option>Water</option>
+                        <option>Earth</option>
+                        <option>Wind</option>
+                        <option>Light</option>
+                        <option>Dark</option>
+                    </select></span>
+                <span>Base ATK <input id="base-atk-input" readonly title="Calculated by the Grid Maker, plus Extra ATK" /></span>
+                <span>DMG Mod <input id="dmg-mod-input" />%</span>
+                <span hidden>Fixed CA <select id="fixed-ca-select">
+                    <option>2000</option>
+                    <option>2500</option>
+                    <option>3000</option>
+                    <option>3500</option>
+                    <option>4000</option>
+</select></span>
+                <span hidden>Bullet PWR <input id="bullet-pwr-input" value="100" /></span>
+                <span><img src="./assets/Perpetuity Ring.webp" /><input id="perp-ring-check" type="checkbox" /></span>
+                <span><img src="./assets/eternal wonder.webp" /><img src="./assets/zodiac wonder.webp" /><img src="./assets/letters wonder.webp" /><input id="perp-wonder-check" type="checkbox" /></span>
+            </div>
+            <div>
+                <span>Mode <select id="mode-select">
+                        <option value="verify">Verify</option>
+                        <option value="find">Find</option>
+                        <option value="new">New Cap</option>
+                    </select></span>
+
+                <span>DMG Cap <select id="dmg-cap-select" class="chosen-select"></select></span>
+
+                <span>Sub Table
+                    <select id="sub-table-select">
+                        <option selected>None</option>
+                        <option id="sub-table-echo-opt" hidden>Echo</option>
+                        <option>RNG Crit</option>
+                        <option>DEF Down</option>
+                        <option>% Cap</option>
+                        <option>Custom</option>
+                    </select>
+                </span>
+
+                <span>Echo Mod <input id="sub-table-echo-input" class="sub-table-input" value="0" />
+                    <p>%</p>
+                </span>
+                <span>RNG Crit Mod <input id="sub-table-crit-input" class="sub-table-input" value="0" />
+                    <p>%</p>
+                </span>
+                <span>DEF Down <input id="sub-table-def-input" class="sub-table-input" value="0" />
+                    <p>%</p>
+                </span>
+            </div>
+
+        </div>
+
+        <div>
+            <div id="validate-area">
+                <textarea id="observed-input"></textarea>
+                <div>
+                    <div id="cap-info-row">
+                        <span class="cap-info-desc">Thresholds:</span>
+                        <input class="custom-cap-info threshold" /><input class="custom-cap-info threshold" /><input class="custom-cap-info threshold" /><input class="custom-cap-info threshold" />
+                        <span class="cap-info"></span><span class="cap-info"></span><span class="cap-info"></span><span class="cap-info"></span>
+                        <span class="cap-info-desc">Attenuations:</span>
+                        <input class="custom-cap-info attenuation" />
+                        <p class="custom-cap-info">%</p>
+                        <input class="custom-cap-info attenuation" />
+                        <p class="custom-cap-info">%</p>
+                        <input class="custom-cap-info attenuation" />
+                        <p class="custom-cap-info">%</p>
+                        <input class="custom-cap-info attenuation" />
+                        <p class="custom-cap-info">%</p>
+                        <span class="cap-info"></span><span class="cap-info"></span><span class="cap-info"></span><span class="cap-info"></span>
+                    </div>
+                    <div id="rng-result-table" class="hide-sub-numbers"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>

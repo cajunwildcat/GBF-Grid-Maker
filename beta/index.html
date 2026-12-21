@@ -8,8 +8,10 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tippy.js@6.3.7/dist/tippy.css">
     <link rel="stylesheet" href="styles.css">
     <!--Externally stored data objects-->
+    <script src="mods.js"></script>
     <script src="skillData.js"></script>
     <script src="calcData.js"></script>
+    <script src="baseStats.js"></script>
     <script src="aliases.js"></script>
     <script src="weights.js"></script>
     <script src="searchOptions.js"></script>
@@ -18,6 +20,8 @@
     <script src="v1imports.js"></script>
     <script src="util.js"></script>
     <script src="sortable.js"></script>
+    <script src="verifierLink.js"></script>
+    <script src="savedTeams.js"></script>
     <!--Libraries-->
     <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/umd/popper.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tippy.js@6.3.7/dist/tippy-bundle.umd.min.js"></script>
@@ -155,6 +159,11 @@
             </div>
             <button id="copy-image-button" class="ui-button" data-enlabel="Generate Image" data-jplabel="画像作成">Generate Image</button>
             <button id="export-url-button" class="ui-button" data-enlabel="Copy URL" data-jplabel="コピー(URL)">Copy URL</button>
+            <div id="saved-teams">
+                <button id="save-team-button" class="ui-button" data-enlabel="<span>Save Team</span><span class='saved-label'>Saved!</span>" data-jplabel="<span>編成を保存</span><span class='saved-label'>保存しました</span>"><span>Save Team</span><span class='saved-label'>Saved!</span></button>
+                <button id="save-new-team-button" class="ui-button" data-enlabel="Save Team As" data-jplabel="名前を付けて保存">Save Team As</button>
+                <button id="load-team-button" class="ui-button" data-enlabel="Load Team" data-jplabel="編成を読み込む">Load Team</button>
+            </div>
 
             <button id="help-button" class="ui-button" data-jplabel="設定" data-enlabel="Settings">Settings</button>
         </div>
@@ -173,6 +182,7 @@
             <input id="grid-stats-turn" type="number" min="1" max="9007199254740991" step="1" value="1" required>
             <label class="grid-stats-arcarum"><input id="grid-stats-arcarum" type="checkbox"> <span data-enlabel="Arcarum" data-jplabel="アーカルム">Arcarum</span></label>
             <label class="grid-stats-arcarum"><input id="grid-stats-buff-crit" type="checkbox"> <span data-enlabel="Buff Crit" data-jplabel="クリティカルバフ">Buff Crit</span></label>
+            <button id="open-verifier-button" type="button" data-enlabel="Verifier" data-jplabel="ダメージ検証" title="Open the skill cap verifier">Verifier</button>
         </div>
         <div class="grid-stats-scroll">
             <table id="grid-stats-table"></table>
