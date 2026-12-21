@@ -74,6 +74,17 @@ function swapItems(e) {
             teamData[newKey] = oldData[key];
         });
     }
+    // Character calculation data is rebuilt from the grid by renderGridStats.
+    if (draggedElement.dataset.options !== "characters") {
+        const skills = draggedElement.dataset.options === "weapons" ? calcData.wSkills : calcData.sSkills;
+        skills.forEach(skill => {
+            for (const suffix of ["", "Awk"]) {
+                if (skill.addedBy === draggedID + suffix) { skill.addedBy = swappedID + suffix; break; }
+                if (skill.addedBy === swappedID + suffix) { skill.addedBy = draggedID + suffix; break; }
+            }
+        });
+    }
+    scheduleGridStatsUpdate();
 }
 
 function InitTeamContainer() {
