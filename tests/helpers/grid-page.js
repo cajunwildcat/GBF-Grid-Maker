@@ -99,7 +99,8 @@ function installGridHelpers() {
                 return `export failed: ${error.message}`;
             }
         },
-        exportURL: () => exportURL()
+        exportURL: () => exportURL(),
+        exportURLV1: () => exportURLV1()
     };
 }
 

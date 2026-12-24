@@ -1,11 +1,11 @@
-// Transcendence is set as the URL importer sets it ({ uncap: "t3", trans: "t3" }); browser-ui.test.js
+// Transcendence is set as the URL importer sets it ({ uncap: "t3", trans: "t3" }); browser-ui.slow.js
 // covers setting it by clicking.
 //
 // Builds grids covering every uncap, transcendence, awakening, BF and selectable-skill option of
 // representative characters, weapons and summons from the full item data (not only those used on the
-// wiki), then checks in a real browser that each grid survives URL and wiki text export and import
-// unchanged: the same teamData and the same look in every slot. The URL and wiki text from a re-import
-// must also match the first export.
+// wiki), then checks in a real browser that each grid survives URL (grid code), version 1 URL and wiki text
+// export and import unchanged: the same teamData and the same look in every slot. The URL and wiki text
+// from a re-import must also match the first export. grid-code.test.js covers every item ID.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { browserSkipReason } = require("./helpers/browser.js");
@@ -236,7 +236,13 @@ test("grids survive URL and wiki text round trips in every configuration", { ski
                 const fromWiki = wikiFailed ? null : __grid.snapshot();
                 const wikiAgain = wikiFailed ? null : __grid.exportWiki();
                 const urlFromWiki = wikiFailed ? null : __grid.exportURL();
-                return { buildAlerts, original, url, wiki, urlAlerts, fromURL, urlAgain, wikiFailed, wikiAlerts, fromWiki, wikiAgain, urlFromWiki };
+                __grid.build(grid.entries);
+                const urlV1 = __grid.exportURLV1();
+                const urlV1Alerts = __grid.importURL(urlV1);
+                const fromURLV1 = __grid.snapshot();
+                const urlV1Again = __grid.exportURLV1();
+                return { buildAlerts, original, url, wiki, urlAlerts, fromURL, urlAgain, wikiFailed, wikiAlerts, fromWiki, wikiAgain, urlFromWiki,
+                    urlV1, urlV1Alerts, fromURLV1, urlV1Again };
             }, grid);
 
             assert.deepEqual(result.buildAlerts, [], "building the grid");
@@ -248,7 +254,8 @@ test("grids survive URL and wiki text round trips in every configuration", { ski
             }
 
             assert.ok(!result.wikiFailed, result.wiki);
-            const formats = [["URL", result.fromURL, result.url]];
+            assert.match(result.url, /\?g=[A-Za-z0-9_-]*$/, "URL is a grid code");
+            const formats = [["URL", result.fromURL, result.url], ["version 1 URL", result.fromURLV1, result.urlV1]];
             if (!result.wikiFailed) formats.push(["wiki text", result.fromWiki, result.wiki]);
             const gapFormats = new Set();
             for (const [format, after, exported] of formats) {
@@ -265,6 +272,8 @@ test("grids survive URL and wiki text round trips in every configuration", { ski
             // A known gap changes the re-imported grid, so its exports are only compared without one.
             assert.deepEqual(result.urlAlerts, [], "URL import alerts");
             if (!gapFormats.has("URL")) assert.equal(result.urlAgain, result.url, "URL export is stable");
+            assert.deepEqual(result.urlV1Alerts, [], "version 1 URL import alerts");
+            if (!gapFormats.has("version 1 URL")) assert.equal(result.urlV1Again, result.urlV1, "version 1 URL export is stable");
             if (result.wikiFailed) return;
             assert.deepEqual(result.wikiAlerts, [], "wiki text import alerts");
             if (gapFormats.size) return;
@@ -296,7 +305,7 @@ test("imports put Ultima and CCW weapons outside the mainhand and an auxiliary w
     const exported = await page.evaluate(() => __grid.exportWiki());
     assert.match(exported, /\|wp1=Ultima Staff \(Light\)\n\|wp2=Skofnung Incendo\n\|wp3=Royal Deliverance \(Water\)\n\|wp4=Murakumo Nyx\n\|wp5=Excalibur \(Light\)\n\|wp6=Ultima Staff\n/);
 
-    // A link made in game (e.g. by the URL bookmarklet) has each weapon's element version ID.
+    // A version 1 link made in game (e.g. by the URL bookmarklet) has each weapon's element version ID.
     const url = (mcId, names) => page.evaluate((mcId, names) => {
         const weaponCodes = names.map(name => decimalToBase62((Number(weaponIDs[name]) - 1000000000) / 100));
         return `${location.origin}/?w=${weaponCodes.join(",")}&mc=${decimalToBase62(Number(mcId))}`;
@@ -307,6 +316,12 @@ test("imports put Ultima and CCW weapons outside the mainhand and an auxiliary w
     assert.deepEqual(await weaponsAfter(page, link => __grid.importURL(link), await url(await classId("Gladiator"), elemental)),
         ["Ultima Staff (Light)", "Ultima Staff (Light)", ...elementless.slice(2)], "URL with an auxiliary class keeps wp1's element");
 
+    // Grid codes can hold element-less IDs, but a link with element versions loads the same way.
+    const gridCodeUrl = (mcId, names) => page.evaluate((mcId, names) =>
+        `${location.origin}/?g=${encodeGridCode({ mc: mcId, weapons: names.map(name => ({ id: weaponIDs[name], level: null })) }, gridCodeOptions())}`, mcId, names);
+    assert.deepEqual(await weaponsAfter(page, link => __grid.importURL(link), await gridCodeUrl(await classId("Fighter"), elemental)), elementless, "grid code");
+    assert.deepEqual(await weaponsAfter(page, link => __grid.importURL(link), await gridCodeUrl(await classId("Gladiator"), elemental)),
+        ["Ultima Staff (Light)", "Ultima Staff (Light)", ...elementless.slice(2)], "grid code with an auxiliary class keeps wp1's element");
 });
 
 test("imports read summon uncaps and transcendence, and trim wiki text values", { skip: browserSkipReason, timeout: 120000 }, async t => {
@@ -331,7 +346,41 @@ test("imports read summon uncaps and transcendence, and trim wiki text values", 
         const code = decimalToBase62((Number(summonIDs["Bahamut"]) - 2000000000) / 1000);
         return `${location.origin}/?s=${[`${code}.3`, `${code}.4`, `${code}.5`, `${code}.t2`, code, `${code}.t1`].join(",")}`;
     });
-    assert.deepEqual(await summonsAfter(link => __grid.importURL(link), url), expected, "URL");
+    assert.deepEqual(await summonsAfter(link => __grid.importURL(link), url), expected, "version 1 URL");
+
+    // Grid code summon slots: s-main, s-support, s1–s4, s-sub1, s-sub2. A level left out is the summon's highest.
+    const gridCode = await page.evaluate(() => {
+        const summon = level => ({ id: summonIDs["Bahamut"], level });
+        return `${location.origin}/?g=${encodeGridCode({ summons: [summon("3"), null, summon("4"), summon("5"), summon("t2"), summon(null), summon("t1")] }, gridCodeOptions())}`;
+    });
+    assert.deepEqual(await summonsAfter(link => __grid.importURL(link), gridCode), expected, "grid code");
+});
+
+test("no awakening survives both URL versions and is left out of wiki text", { skip: browserSkipReason, timeout: 120000 }, async t => {
+    const browser = await launchBrowser();
+    const page = await openGridMaker(browser);
+    t.after(async () => {
+        await page.close();
+        await browser.close();
+    });
+    const result = await page.evaluate(() => {
+        const name = Object.values(characters).find(c => c.maxUncap === 5).pageName;
+        __grid.build([["char1", name, { awk: "none" }]]);
+        const url = __grid.exportURL();
+        const urlV1 = __grid.exportURLV1();
+        const wiki = __grid.exportWiki();
+        __grid.importURL(url);
+        const fromURL = teamData.char1Awk;
+        __grid.importURL(urlV1);
+        const fromURLV1 = teamData.char1Awk;
+        __grid.importWiki(wiki);
+        return { url, urlV1, wiki, fromURL, fromURLV1, fromWiki: teamData.char1Awk ?? "balanced" };
+    });
+    assert.equal(result.fromURL, "none", "URL round trip");
+    assert.match(result.urlV1, /c=[^&,]*\$4/, "version 1 URL code");
+    assert.equal(result.fromURLV1, "none", "version 1 URL round trip");
+    assert.doesNotMatch(result.wiki, /awkchar/, "wiki text");
+    assert.equal(result.fromWiki, "balanced", "wiki text loads it as Balanced");
 });
 
 test("wiki text names a bullet's family and loads its highest level", { skip: browserSkipReason, timeout: 120000 }, async t => {

@@ -118,6 +118,53 @@ test("Ilsa (Formal) grants effects in order by the number of Gun- or Bow-special
     assert.equal(calculator.run(`calcCharStats("char1").length`), 0);
 });
 
+test("Scathacha grants passive enmity to all allies from her own HP", () => {
+    const calculator = createCalculator();
+    calculator.run(`var gridStatsHP = { mc: 100, char1: 100, char2: 100, char3: 100 };`);
+    calculator.add("char2", "3040122000");
+    // Her HP is char2's, not the target's (char1).
+    calculator.run(`gridStatsHP.char1 = 0;`);
+    assert.deepEqual(calculator.stats(), { "passive enmity|character": 0 });
+    calculator.run(`gridStatsHP.char2 = 0;`);
+    assert.deepEqual(calculator.stats(), { "passive enmity|character": 30 });
+    calculator.run(`gridStatsHP.char2 = 50;`);
+    assert.deepEqual(calculator.stats(), { "passive enmity|character": 10 });
+    // Only as a main ally.
+    calculator.run(`calcData.cSkills = [];`);
+    calculator.add("char4", "3040122000");
+    assert.deepEqual(calculator.stats(), {});
+});
+
+test("Scathacha's passive enmity uses her whole-number current HP out of her max HP", () => {
+    const calculator = createCalculator();
+    calculator.run(`
+        var gridStatsHP = { mc: 100, char1: 100, char2: 100, char3: 100 };
+        calcData.chars.char2 = { tags: ["element:wind"] };
+        function gridCharacterBaseStats(slot) { return slot === "char2" ? { baseHp: 14607 } : null; }
+        function maxHp(baseHp) { return baseHp; }
+    `);
+    calculator.add("char2", "3040122000");
+    // 14023 of 14607 HP, set from the current HP input or as the HP % that rounds to it.
+    for (const hp of [14023 / 14607 * 100, 96]) {
+        calculator.run(`gridStatsHP.char2 = ${hp};`);
+        assert.equal(calculator.stats()["passive enmity|character"], 0.4317776482060514);
+    }
+});
+
+test("HP-based stats use current HP out of max HP, not the set HP %", () => {
+    const calculator = createCalculator();
+    calculator.run(`
+        calcData.chars.char1 = { tags: ["element:wind"] };
+        function gridCharacterBaseStats() { return { baseHp: 41445 }; }
+        function maxHp(baseHp) { return baseHp; }
+        calcData.wSkills = [{ value: ({ hp }) => hp / 10, statName: "da", target: "all", frame: "grid" }];
+    `);
+    // 40.0001% of 41445 is 16579 current HP, the same as at 40.0024%.
+    const value = percent => calculator.run(`calcCharStats("char1", ${percent})[0].value`);
+    assert.equal(value(40.0001), 16579 / 41445 * 100 / 10);
+    assert.equal(value(100), 10);
+});
+
 test("character stats don't count toward grid caps or overskills", () => {
     const calculator = createCalculator(["element:wind"]);
     calculator.run(`calcData.wSkills = [{ value: 75, statName: "da", target: "all", frame: "grid" }];`);

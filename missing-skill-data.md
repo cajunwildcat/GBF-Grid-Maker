@@ -2,8 +2,9 @@
 
 This file is not deployed to gh-pages. It has four parts:
 
-1. **Weapon skills the calculator cannot resolve**, built from `Export.json`,
-   `skillData.js`, and the weapon data used by the application.
+1. **Weapon skills the calculator cannot resolve**, with weapons to test them,
+   built by running the weapon data used by the application through
+   `addWeaponSkillCalcData`.
 2. **Standard Weapon Skills from the wiki that our skill data does not cover**,
    built by comparing the Standard Weapon Skills section of the wiki's Weapon
    Skills page with `skillData.js`.
@@ -14,50 +15,87 @@ This file is not deployed to gh-pages. It has four parts:
 
 ## Unresolved weapon skills
 
-This list covers unique skill names on elemental weapons that use the modifier
-prefixes recognized by the project (`omegaMods`, `optimusMods`, `odiousMods`,
-and `unboostedMods`, including "True" before an `unboostedMods` prefix) and that
-`addWeaponSkillCalcData` cannot resolve from `weaponSkillData`. Names are
-grouped by the family the calculator looks up; trailing Roman-numeral tiers are
-normalized.
+These lists come from running every skill of every weapon in The GrandCypher's
+`grid-maker-mins.json` through `addWeaponSkillCalcData` at every uncap the
+weapon can reach (minimum through maximum uncap, including transcendence
+stages), using the skill version active at that uncap's level. Skill level
+comes from uncap: 0–3★ → SL10, 4★ → SL15, 5★ and t1–t4 → SL20, t5 → SL25.
 
-Each name is checked at every uncap its weapons can reach (minimum uncap through
-maximum uncap, including transcendence stages) for as long as that skill
-version is active. The **Missing SL** column lists the skill levels at which
-the lookup fails. A family with only some levels listed has partial data, for
-example a table that stops at SL15 while a 5★ weapon reaches SL20.
+The inventory includes base skills and upgrades. It excludes elementless
+weapons, IDs containing `_note` (wiki placeholders rather than actual weapons),
+every skill of class champion weapons and their replicas (`ccw` and `replica`
+series), and skill slots chosen from an option set (Dark Opus,
+Draconic, Ultima and Destroyer). Skills without a recognized modifier prefix
+(`omegaMods`, `optimusMods`, `odiousMods`, `unboostedMods`, or "True" before an
+`unboostedMods` prefix) are not listed unless they resolve at some levels. The
+Xeno and Exo second skills are under "Skills with bonuses outside grid stats".
 
-The export contains 1,843 skill records. Of the 731 exported names in scope,
-this list covers 44 unique names across 18 families that still need data.
-Families remain listed when the wiki documents an effect but the calculator
-cannot represent its trigger or required input, or when tier values are
-unpublished. Thunder's Roar is omitted as requested.
+The **Weapons to test** column gives each weapon's ID and, when it has several
+weapons, the skill levels at which each one fails. The **Wiki** column says
+whether the saved Weapon Skills page publishes the missing values.
 
-The inventory includes base skills and upgrades from the weapon dataset. It
-excludes elementless weapons, IDs containing `_note` (wiki placeholders rather
-than actual weapons), and skill slots chosen from an option set (Dark Opus,
-Draconic, Ultima, Destroyer, and CCW selectable skills).
+### Skills missing some skill levels
 
-| Skill family | Exported skill names | Missing SL |
-| --- | --- | --- |
-| advent | Golden Advent; Golden Advent II | 10, 15, 20 |
-| aegis | Fire's Aegis; Inferno's Aegis; Lifetree's Aegis; Taboo Netherfell's Aegis; Terra's Aegis | 10, 15, 20 |
-| betrayal | Stormwyrm's Betrayal | 10, 15 |
-| clarity | Fire's Clarity; Hoarfrost's Clarity; Ironflame's Clarity III; Water's Clarity; Wind's Clarity | 10, 15, 20 |
-| dual-edge | Water's Dual-Edge | 20 |
-| frailty | Golden Frailty | 15, 20 |
-| gauntlet | Ironflame's Gauntlet III | 10, 15 |
-| heed | Hoarfrost's Heed; Inferno's Heed; Oblivion's Heed; Terra's Heed; Ventosus's Heed; Zion's Heed | 20 |
-| hunt | Amber Hunt; Cobalt Hunt; Golden Hunt; Graphite Hunt; Jade Hunt; Scarlet Hunt | 10, 20 |
-| night fever | Golden Night Fever | 15 |
-| pearl blow | Radiant Pearl Blow | 10, 15, 20 |
-| progression | Earth's Progression; Water's Progression | 15 |
-| spirit | Golden Spirit | 10, 15 |
-| third spur | Terra's Third Spur | 10 |
-| truce | Lifetree's Truce | 15 |
-| tyranny | Hoarfrost's Tyranny; Inferno's Tyranny; Oblivion's Tyranny; Terra's Tyranny; Ventosus's Tyranny; Zion's Tyranny | 20 |
-| valuables | Jade Valuables | 10, 15 |
-| vitality | Cobalt Vitality; Golden Vitality | 10, 15 |
+These skills resolve at some skill levels but not at others.
+
+| Skill | Missing SL | Weapons to test | Wiki |
+| --- | --- | --- | --- |
+| Fire's Aegis | 20 | Ray of Zhuque Regus (1040906500) | No: the Normal table stops at SL15 |
+| Terra's Aegis | 20 | Luminiera Bolt Omega (1040500600) | No: Omega Small SL20 is "-" |
+| Inferno's Aegis | 20 | Luminiera Harp Omega (1040800000) | No: Omega Small SL20 is "-" |
+| Lifetree's Aegis | 20 | Yggdrasil Dewbranch Omega (1040405900) | Yes: it has its own row, 10/12/13% at SL10/15/20, which also differs from Omega Small at SL10 and SL15 |
+| Water's Dual-Edge | 20 | Xuanwu Mace Regus (1040306600) | No: Small SL20 is "-" |
+| Wind's Clarity | 10 | Light Buckler (1020601500); Eighth Point of the Flock (1040313100) | No: Small SL10 is "?" |
+| Terra's Third Spur | 10 | Baihu Fangstaff (1040408600) | Not on the page |
+| Hoarfrost's Tyranny | 20 | Freikugel (Water) (1040504600) | No: Big SL20 is "-" |
+| Inferno's Tyranny | 20 | Freikugel (Fire) (1040504400) | No: Big SL20 is "-" |
+| Oblivion's Tyranny | 20 | Freikugel (Dark) (1040505000) | No: Big SL20 is "-" |
+| Terra's Tyranny | 20 | Freikugel (Earth) (1040504700) | No: Big SL20 is "-" |
+| Ventosus's Tyranny | 20 | Freikugel (Wind) (1040504800) | No: Big SL20 is "-" |
+| Zion's Tyranny | 20 | Freikugel (Light) (1040504900) | No: Big SL20 is "-" |
+| Hoarfrost's Heed | 20 | Ullikummi (Water) (1040803900) | No: the Heed section has no table |
+| Inferno's Heed | 20 | Ullikummi (Fire) (1040803700) | No: the Heed section has no table |
+| Oblivion's Heed | 20 | Ullikummi (Dark) (1040804300) | No: the Heed section has no table |
+| Terra's Heed | 20 | Ullikummi (Earth) (1040804000) | No: the Heed section has no table |
+| Ventosus's Heed | 20 | Ullikummi (Wind) (1040804100) | No: the Heed section has no table |
+| Zion's Heed | 20 | Ullikummi (Light) (1040804200) | No: the Heed section has no table |
+| Armed Blaze | 20 | Ushumgal (1040016100); Marquesas (1040617100) | Not on the page (event weapon pages); the `event weapon` Armed table stops at SL15 |
+| Armed Flood | 20 | Bident (1040213800); Clarion (1040511200) | Not on the page (event weapon pages) |
+| Armed Grounds | 20 | Daggerpeak (1040215000); Dawn Rising (1040416500) | Not on the page (event weapon pages) |
+| Armed Gale | 20 | Windhose (1040016500); Daur da Blao (1040813900) | Not on the page (event weapon pages) |
+| Armed Shine | 20 | Phantom Fangs (1040614500); Gusisnautar (1040713300) | Not on the page (event weapon pages) |
+| Armed Shadow | 20 | Bismarck (1040514500); Zwei Schaedel (1040612200) | Not on the page (event weapon pages) |
+
+### Skills with no data at any level
+
+| Skill | Missing SL | Weapons to test | Wiki |
+| --- | --- | --- | --- |
+| Fire's Clarity | 10 | Rubia Rod (1020402800); Magma Gauntlet (1040605600) | No: Small SL10 is "?" |
+| Water's Clarity | 10 | Phantom Thief Blade (1040108000) | No: Small SL10 is "?" |
+| Hoarfrost's Clarity | 10, 15, 20 | Celeste Zaghnal Omega (1040301400) | No: Big is "?" at every level |
+| Ironflame's Clarity III | 10, 15, 20 | Colossus Fist Omega (1040600700) | No: Big is "?" at every level |
+| Water's Progression | 15 | Crystal Edge (1040116500) | No: the Small row is blank |
+| Earth's Progression | 15 | Spy’s Sleeve Dagger (1040122700) | No: the Small row is blank |
+| Lifetree's Truce | 15 | Nibelung Klinge (1040908900) | Partly: Omega Small is 14% HP at SL15, with a 3% column |
+| Stormwyrm's Betrayal | 10, 15 | Ancient Nalakuvara (1040205200) | Yes: 8%/10% ATK at SL10/15, for the first 8 turns only |
+| Taboo Netherfell's Aegis | 10, 15 | Codex of Sanctity Verboten (1040426200) | The Aegis section has a Taboo table |
+| Ironflame's Gauntlet III | 10, 15 | Hand of Brahman (1040609800) | Not on the page |
+| Golden Advent | 10 | Freikugel (Fire, Water, Earth, Wind, Light, Dark) (1040504400, 1040504600, 1040504700, 1040504800, 1040504900, 1040505000) | Not on the page |
+| Golden Advent II | 15, 20 | Freikugel (Fire, Water, Earth, Wind, Light, Dark) (1040504400, 1040504600, 1040504700, 1040504800, 1040504900, 1040505000) | Not on the page |
+| Golden Spirit | 10, 15 | Edem (1040217200) | Not on the page |
+| Golden Night Fever | 15 | SHRIMP Spreader (1040510500) | Not on the page |
+| Radiant Pearl Blow | 10, 15, 20 | Forbidden Sunset (1040426100, SL10); Hope-Filled Knuckles (1040614600, SL15); Sky Piercer (Light) (1040604800, SL20) | No: Blow's amount varies by source |
+| Scarlet Hunt | 20 | Damascus Knife (Fire) (1040106600) | Depends on the foe having Bounty |
+| Cobalt Hunt | 20 | Damascus Knife (Water) (1040106800) | Depends on the foe having Bounty |
+| Amber Hunt | 20 | Damascus Knife (Earth) (1040106900) | Depends on the foe having Bounty |
+| Jade Hunt | 10, 20 | Damascus Knife (Wind) (1040107000, SL20); Use a Gold Brick (1040425700, SL10) | Depends on the foe having Bounty |
+| Golden Hunt | 20 | Damascus Knife (Light) (1040107100) | Depends on the foe having Bounty |
+| Graphite Hunt | 20 | Damascus Knife (Dark) (1040107200) | Depends on the foe having Bounty |
+| Golden Frailty | 15, 20 | Gusisnautar (1040713300) | Depends on foe debuffs |
+| Jade Valuables | 10, 15 | Claíomh Solais Díon (1040024200) | Needs skill type counts |
+| Cobalt Vitality | 10, 15 | Calamitous Aquashade (1040315500) | Needs character max HP |
+| Golden Vitality | 10, 15 | Imperious Fury (1040617300) | Needs character max HP |
+| True Enchantment | 15 | Illusion Scepter (1040401200) | Not on the page |
 
 ## Wiki Standard Weapon Skills without data
 
@@ -65,7 +103,7 @@ Draconic, Ultima, Destroyer, and CCW selectable skills).
 
 These skills appear in the wiki's Standard Weapon Skills section but have no
 entry in `weaponSkillData`. Frailty, Hunt, Valuables, and Vitality are also
-in the table above.
+in the tables above.
 
 | Skill | Effect on the wiki | Why it has no data |
 | --- | --- | --- |
@@ -86,6 +124,7 @@ in the table above.
 | --- | --- | --- |
 | Aegis | SL20 for Normal tiers and Omega Small; EX tiers; Yggdrasil Dewbranch Omega Small | Normal and Omega Small SL20 are unpublished; EX and Dewbranch tiers not added |
 | Clarity | Small SL10; Big at every level | Wiki values are unknown |
+| Dual-Edge | Small SL20 | Unpublished |
 | Heed | SL20 | The saved wiki page's Heed tab is empty |
 | Might | EX tiers | Not added |
 | Progression | Small | Wiki values are unknown |

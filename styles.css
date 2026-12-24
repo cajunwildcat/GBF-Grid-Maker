@@ -141,12 +141,24 @@ ul {
 
     &.hide { display: none; }
     p { margin: 0 0 6px; }
+    .grid-stats-actions { display: flex; gap: 6px; margin-bottom: 6px; }
     .grid-stats-turn { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
     .grid-stats-arcarum { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
     .grid-stats-scroll { max-height: min(790px, calc(100vh - 95px)); overflow: auto; }
-    table { width: 100%; border-collapse: collapse; background: #001e28; }
-    th, td { border: 1px solid #356c79; padding: 3px; text-align: right; }
+    /* Separate borders: Firefox doesn't draw collapsed borders on the sticky header's cells. Each cell draws its right and
+       bottom border, the table its top and left. */
+    table { width: 100%; border-collapse: separate; border-spacing: 0; border-top: 1px solid #356c79; border-left: 1px solid #356c79; background: #001e28; }
+    th, td { border: 0 solid #356c79; border-right-width: 1px; border-bottom-width: 1px; padding: 3px; text-align: right; }
     td.capped-stat { color: #ffbf47; }
+    tr.grid-base-stats td { vertical-align: top; }
+    tr.grid-base-stats th { vertical-align: middle; white-space: nowrap; text-align: right; }
+    /* Dotted lines between the rows of a group (HP, ATK), a solid line between groups and below the header. */
+    tr.grid-base-stats > * { border-bottom-style: dotted; }
+    thead tr:has(+ tr.grid-stats-group-start) > * { border-bottom: 2px solid #6fa8b6; }
+    thead tr:last-child > * { border-bottom-style: solid; }
+    thead img.stat-symbol, img.stat-symbol { width: 20px; height: auto; display: inline-block; margin: 0 3px 0 0; vertical-align: middle; }
+    input.current-hp { width: 64px; }
+    .max-hp { margin-top: 2px; text-align: center; white-space: nowrap; }
     th:first-child { text-align: left; }
     thead { position: sticky; top: 0; z-index: 1; background: #093d4d; }
     thead img { width: 42px; height: 42px; object-fit: cover; object-position: top; display: block; margin: auto; }
@@ -792,7 +804,8 @@ ul {
     background-image: url("assets/Awakening_empty.webp");
     background-color: transparent;
 
-    &[data-awk="balanced"] {
+    &[data-awk="balanced"],
+    &[data-awk="none"] {
         opacity: 0.5;
     }
 }
@@ -1325,6 +1338,32 @@ ul {
     }
 }
 
-#open-verifier-button {
-    margin-left: auto;
+/* Plus marks: shown only while grid stats are (updatePlusMarkVisibility). */
+.plus-mark {
+    display: none;
+    position: absolute;
+    left: 2px;
+    bottom: 2px;
+    width: 42px;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: #ffd84a;
+    font: bold 15px/1 sans-serif;
+    text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+    z-index: 1;
+
+    &::placeholder {
+        color: #ffd84a;
+        opacity: 0.45;
+    }
+
+    &:focus::placeholder {
+        opacity: 0.25;
+    }
+}
+
+.plus-marks-shown .plus-mark {
+    display: block;
 }

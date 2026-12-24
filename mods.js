@@ -141,6 +141,7 @@ const MODS = {
     wind_reduction: "wind reduction",
     light_reduction: "light reduction",
     dark_reduction: "dark reduction",
+    dmg_reduction: "dmg reduction",
     crit_amp: "crit amp",
     charge_gain: "charge gain",
     charge_bar_gain: "charge bar gain",

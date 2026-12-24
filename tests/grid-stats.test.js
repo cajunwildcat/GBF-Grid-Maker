@@ -75,11 +75,13 @@ function createGrid() {
             storage[key] = value;
         }
     });
-    for (const file of ["mods.js", "skillData.js", "calcData.js", "searchOptions.js", "main.js", "sortable.js"]) {
+    for (const file of ["mods.js", "skillData.js", "calcData.js", "searchOptions.js", "gridCode.js", "main.js", "v1urls.js", "sortable.js"]) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
     }
     vm.runInContext(`
         gridStatsAvailable = enableCalcs = true;
+        // These tests check weapon, summon and passive stats only: characters have no awakening stats.
+        characterAwakening = () => ({ atk: 0, hp: 0, stats: [] });
         characters = {
             fire: { element: "Fire", weapon: ["Axe"], race: ["Human"] },
             water: { element: "Water", weapon: ["Spear"], race: ["Draph"] }
@@ -232,8 +234,9 @@ test("HP inputs recalculate only their party slot and retain valid values on red
     `);
     const table = grid.elements["grid-stats-table"];
     const head = table.children[0];
-    assert.equal(head.children[1].children[0].textContent, "HP %");
-    const inputs = head.children[1].children.slice(1).map(cell => cell.children[0]);
+    // Header rows: character squares, bonus HP, base HP, current HP, max HP, HP %, bonus ATK and base ATK.
+    assert.equal(head.children[5].children[0].textContent, "HP %");
+    const inputs = head.children[5].children.slice(1).map(cell => cell.children[0]);
     assert.deepEqual(inputs.map(input => input.value), [100, 100, 100, 100]);
     assert.equal(inputs[1].min, "0");
     assert.equal(inputs[1].max, "100");
@@ -242,7 +245,7 @@ test("HP inputs recalculate only their party slot and retain valid values on red
     grid.flushTimers();
     let row = table.children[1].children[0];
     assert.deepEqual(row.children.slice(1).map(cell => cell.textContent), ["0", "74.5", "0", undefined]);
-    assert.equal(table.children[0].children[1].children[2].children[0], inputs[1]);
+    assert.equal(table.children[0].children[5].children[2].children[0], inputs[1]);
     inputs[1].valueAsNumber = 0;
     inputs[1].oninput();
     grid.flushTimers();
@@ -255,7 +258,7 @@ test("HP inputs recalculate only their party slot and retain valid values on red
         assert.equal(grid.run("gridStatsHP.char1"), 0);
     }
     grid.run("renderGridStats()");
-    assert.equal(table.children[0].children[1].children[2].children[0].value, 0);
+    assert.equal(table.children[0].children[5].children[2].children[0].value, 0);
     assert.equal(table.children[1].children[0].children[2].textContent, "100");
 });
 
@@ -268,7 +271,7 @@ test("HP wheel adjusts by one or ten, clamps, and debounces recalculation", () =
         renderGridStats();
     `);
     const table = grid.elements["grid-stats-table"];
-    const input = table.children[0].children[1].children[2].children[0];
+    const input = table.children[0].children[5].children[2].children[0];
     const scroll = (deltaY, shiftKey = false) => {
         let prevented = false;
         input.onwheel({ deltaY, shiftKey, preventDefault() { prevented = true; } });
@@ -295,10 +298,10 @@ test("HP wheel adjusts by one or ten, clamps, and debounces recalculation", () =
     assert.equal(table.children[1].children[0].children[2].textContent, "100");
 });
 
-test("Ctrl-wheel moves HP to the next 25% boundary in the scroll direction", () => {
+test("Ctrl-wheel moves HP by 25% from its current value", () => {
     const grid = createGrid();
     grid.run("renderGridStats()");
-    const input = grid.elements["grid-stats-table"].children[0].children[1].children[2].children[0];
+    const input = grid.elements["grid-stats-table"].children[0].children[5].children[2].children[0];
     const scroll = (deltaY, shiftKey = false) => {
         let prevented = false;
         input.onwheel({ deltaY, ctrlKey: true, shiftKey, preventDefault() { prevented = true; } });
@@ -307,13 +310,11 @@ test("Ctrl-wheel moves HP to the next 25% boundary in the scroll direction", () 
     input.valueAsNumber = 40;
     input.oninput();
     scroll(1);
-    assert.equal(input.value, 25);
+    assert.equal(input.value, 15);
     scroll(-1);
-    assert.equal(input.value, 50);
-    input.valueAsNumber = 40;
-    input.oninput();
+    assert.equal(input.value, 40);
     scroll(-1, true);
-    assert.equal(input.value, 50);
+    assert.equal(input.value, 65);
     scroll(-1);
     scroll(-1);
     scroll(-1);
@@ -335,7 +336,7 @@ test("turn input debounces all party calculations and preserves concurrent HP ch
     `);
     const table = grid.elements["grid-stats-table"];
     const turn = grid.elements["grid-stats-turn"];
-    const hp = table.children[0].children[1].children[2].children[0];
+    const hp = table.children[0].children[5].children[2].children[0];
     const row = name => table.children[1].children.find(entry => entry.children[0].textContent === name);
     assert.equal(turn.value, 1);
     assert.deepEqual(row("normal might").children.slice(1).map(cell => cell.textContent), ["1.64", "1.64", "1.64", undefined]);
@@ -518,6 +519,10 @@ test("clicking the MC icon imports the clipboard grid URL", async () => {
     assert.equal(icons[1].onclick, undefined);
     await icons[0].onclick();
     assert.equal(grid.context.imported, "c=abc&w=def&s=&mc=123");
+
+    grid.context.navigator.clipboard.readText = async () => "https://example.test/beta/?g=Fk3";
+    await icons[0].onclick();
+    assert.equal(grid.context.imported, "g=Fk3");
 });
 
 test("clipboard failures and invalid URLs do not invoke the grid importer", async () => {
@@ -764,6 +769,23 @@ test("URL imports tolerate missing grid parameters", () => {
     assert.doesNotThrow(() => grid.run('importURL(new URLSearchParams("foo=1"))'));
 });
 
+test("an unreadable grid code leaves the current grid as it is", () => {
+    const grid = createGrid();
+    grid.context.URLSearchParams = URLSearchParams;
+    grid.run(`
+        globalThis.alerts = 0;
+        globalThis.cleared = 0;
+        alert = () => alerts++;
+        console = { error: () => {} };
+        clearGrid = () => cleared++;
+        decodeGridCode = () => { throw new Error("bad code"); };
+        importURL(new URLSearchParams("g=bad&image=1"));
+    `);
+    assert.equal(grid.run("alerts"), 1);
+    assert.equal(grid.run("cleared"), 0);
+    assert.equal(grid.run("gridStatsPausedForImage"), false);
+});
+
 test("grid stats add summon stats to grid stats but color only grid values that reach the cap", () => {
     const grid = createGrid();
     const daCell = () => grid.elements["grid-stats-table"].children[1].children
@@ -805,7 +827,7 @@ test("main and support summons without main aura data show a warning while grid 
     assert.equal(warning("s-support"), null);
 });
 
-test("grid stats are available only on the beta site", () => {
+test("grid stats are available only on the beta site and in local development", () => {
     const available = location => {
         const context = vm.createContext({ location });
         for (const file of ["mods.js", "skillData.js", "calcData.js"]) {
@@ -813,8 +835,53 @@ test("grid stats are available only on the beta site", () => {
         }
         return vm.runInContext("gridStatsAvailable", context);
     };
-    assert.equal(available({ pathname: "/GBF-Grid-Maker/" }), false);
-    assert.equal(available({ pathname: "/GBF-Grid-Maker/index.html" }), false);
-    assert.equal(available({ pathname: "/GBF-Grid-Maker/beta/" }), true);
-    assert.equal(available({ pathname: "/GBF-Grid-Maker/beta/index.html" }), true);
+    const site = { protocol: "https:", hostname: "cajunwildcat.github.io" };
+    assert.equal(available({ ...site, pathname: "/GBF-Grid-Maker/" }), false);
+    assert.equal(available({ ...site, pathname: "/GBF-Grid-Maker/index.html" }), false);
+    assert.equal(available({ ...site, pathname: "/GBF-Grid-Maker/beta/" }), true);
+    assert.equal(available({ ...site, pathname: "/GBF-Grid-Maker/beta/index.html" }), true);
+    assert.equal(available({ protocol: "http:", hostname: "127.0.0.1", pathname: "/index.html" }), true);
+    assert.equal(available({ protocol: "http:", hostname: "localhost", pathname: "/" }), true);
+    assert.equal(available({ protocol: "file:", hostname: "", pathname: "/E:/GBF%20Grid%20Maker/index.html" }), true);
+});
+
+test("verifier wonders: Perpetuity wonders by character group, HP rings against Arcarum and other HP summons", () => {
+    const storage = {};
+    const context = vm.createContext({
+        localStorage: { getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = String(value); } }
+    });
+    for (const file of ["mods.js", "verifier/mc-classes.js", "skillData.js", "calcData.js"]) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
+    }
+    const run = code => vm.runInContext(code, context);
+    const vajra = { name: "Vajra", series: "12generals,summer" };
+    const seox = { name: "Seox", series: "eternals" };
+    const io = { name: "Io", series: "grand" };
+    const applies = () => [vajra, seox, io].map(character => run(`perpWonderApplies(${JSON.stringify(character)})`));
+    assert.deepEqual(applies(), [false, false, false]);
+    storage["zodiac-wonder"] = "true";
+    assert.deepEqual(applies(), [true, false, false]);
+    storage["eternal-wonder"] = "true";
+    storage["letters-wonder"] = "true";
+    assert.deepEqual(applies(), [true, true, true]);
+
+    // Sub aura HP of The Devil (2040240000) at 3★ and Red Hare (2040361000): only the highest of the two applies.
+    const devil = { value: 20, statName: "hp", target: { element: "fire" }, summonId: "2040240000", auraType: "sub", frame: "summon", mutualHighest: "summon sub hp", mutualHighestGroup: "s1" };
+    const hare = { value: 30, statName: "hp", target: { element: "fire" }, summonId: "2040361000", auraType: "sub", frame: "summon", mutualHighest: "summon sub hp", mutualHighestGroup: "s2" };
+    const rings = skills => JSON.parse(run(`JSON.stringify(withHpRingWonders(${JSON.stringify(skills)}))`)).map(s => [s.summonId ?? s.addedBy, s.value, s.mutualHighest ?? null]);
+    assert.deepEqual(rings([devil, hare]), [["2040240000", 20, "summon sub hp"], ["2040361000", 30, "summon sub hp"]], "no rings enabled");
+    storage["fire-hp-ring"] = "true";
+    // The ring stacks with Red Hare when The Devil isn't equipped.
+    assert.deepEqual(rings([hare]), [["2040361000", 30, "summon sub hp"], ["fire-hp-ring", 30, null]]);
+    // With The Devil equipped, the ring replaces its HP and still stacks with Red Hare: 30 + 30.
+    assert.deepEqual(rings([devil, hare]), [["2040361000", 30, "summon sub hp"], ["fire-hp-ring", 30, null]]);
+    assert.deepEqual(rings([devil]), [["fire-hp-ring", 30, null]]);
+    // Rings that are disabled in the settings (earth and light) are ignored even if saved as enabled.
+    storage["light-hp-ring"] = "true";
+    assert.deepEqual(rings([devil]), [["fire-hp-ring", 30, null]]);
+    // The dark ring has no HP Arcarum summon to replace.
+    storage["dark-hp-ring"] = "true";
+    assert.deepEqual(rings([devil, hare]), [["2040361000", 30, "summon sub hp"], ["fire-hp-ring", 30, null], ["dark-hp-ring", 30, null]]);
+    // Other elements' rings use their HP Arcarum summon at max uncap; light and dark have none and use 30.
+    assert.deepEqual(["water", "earth", "wind", "light", "dark"].map(element => run(`hpRingWonderValue("${element}")`)), [30, 30, 30, 30, 30]);
 });

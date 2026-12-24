@@ -413,8 +413,8 @@ test("Dark Opus third skills resolve boostable picks by weapon and gate Divine k
     assert.deepEqual([...new Set(calculator.skills.map(s => s.boostedBy))], ["Lifetree's", "Mountain's"]);
     assert.ok(calculator.skills.every(s => s.target.element === "earth"));
 
-    const calculate = () => Object.fromEntries(JSON.parse(vm.runInContext(`
-        calcData.chars.mc = { tags: [] };
+    const calculate = (element = "earth") => Object.fromEntries(JSON.parse(vm.runInContext(`
+        calcData.chars.mc = { tags: ["element:${element}"] };
         JSON.stringify(calcCharStats("mc").map(({ statName, value }) => [statName, value]));
     `, calculator.context)));
     vm.runInContext(`calcData.wSkills = [];`, calculator.context);
@@ -427,6 +427,11 @@ test("Dark Opus third skills resolve boostable picks by weapon and gate Divine k
     assert.equal(stats["ex might"], 40);
     assert.equal(stats["dmg cap"], 7);
     assert.equal(stats["fc dmg amp"], 100);
+    // Divine Ruination/Honing/Fathoms affect only allies of the weapon's element; Wicked Conduct affects every ally.
+    const fireStats = calculate("fire");
+    assert.equal(fireStats["ex might"] ?? 0, 0);
+    assert.equal(fireStats["fc dmg amp"] ?? 0, 0);
+    assert.equal(fireStats["turn dmg"], 5);
 });
 
 test("MC-only skills follow the mc tag rather than the first party slot", () => {

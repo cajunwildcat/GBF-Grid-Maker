@@ -155,7 +155,11 @@ describeInBrowsers("browser UI", { timeout: 300000 }, browser => {
         const before = await page.evaluate(() => __grid.snapshot());
         await page.click("#export-url-button");
         const url = await page.evaluate(() => window.__test.clipboard.at(-1));
-        assert.match(url, /\.t3/);
+        const levels = await page.evaluate(url => {
+            const grid = decodeGridCode(new URL(url).searchParams.get("g"), gridCodeOptions());
+            return [grid.summons[gridCodeSummonSlots.indexOf("s1")].level, grid.weapons[2].level, grid.characters[2].level];
+        }, url);
+        assert.deepEqual(levels, ["t3", "t2", "t4"]);
         assert.equal(await page.evaluate(() => document.querySelector("#export-url-button").textContent), "Copied!");
 
         const reopened = await openGridMaker(browser(), { query: new URL(url).search });
@@ -277,6 +281,25 @@ describeInBrowsers("browser UI", { timeout: 300000 }, browser => {
         assert.ok(await page.evaluate(() => document.querySelector("#weapon-grid-extra").classList.contains("collapsed")), "the collapsed extra grid is remembered");
     }));
 
+    it("switches the party mode buttons to unlimited when an import fills char6", () => withPage(async page => {
+        const toggled = () => page.evaluate(() => ["#standard-toggle-button", "#unlimited-toggle-button"]
+            .map(selector => document.querySelector(selector).classList.contains("toggled")));
+        assert.deepEqual(await toggled(), [true, false]);
+        const url = await page.evaluate(() => {
+            setGridData("char6", "Vikala");
+            const link = exportURL();
+            document.querySelector("#standard-toggle-button").click();
+            clearGrid();
+            return link;
+        });
+        assert.deepEqual(await toggled(), [true, false]);
+        await page.evaluate(link => importURL(new URL(link).searchParams), url);
+        assert.equal(await page.evaluate(() => teamData.char6), "Vikala");
+        assert.deepEqual(await toggled(), [false, true], "the unlimited button is selected");
+        await page.click("#standard-toggle-button");
+        assert.deepEqual(await toggled(), [true, false], "the standard button still switches back");
+    }));
+
     it("imports and exports wiki text from the wiki panel", () => withPage({ localStorage: { rightSideContent: "wiki" } }, async page => {
         assert.equal(await page.evaluate(() => document.querySelector("#wiki-controls").classList.contains("hide")), false);
         const wikitext = "{{TeamSpread\n|class=Manadiver|mino=hexa\n|char1=Vikala|uchar1=5|awkchar1=attack\n|mh=Exo Maitrah Karuna|awkmh=Attack\n|wp1=Colossus Cane Ira|u1=3\n|main=Colossus Omega|umain=t1\n|s1=Bahamut\n|quick=1\n}}";
@@ -316,6 +339,178 @@ describeInBrowsers("browser UI", { timeout: 300000 }, browser => {
 
         await page.openApp();
         assert.deepEqual(await page.evaluate(() => [djeeta, rightSideContent]), [false, "wiki"]);
+    }));
+
+    it("edits plus marks while grid stats are shown, except for the MC, support and sub summons", () => withPage(async page => {
+        await page.evaluate(() => {
+            gridStatsAvailable = true;
+            const summon = Object.values(summons).find(s => s.name === "Agni").pageName;
+            const weapon = Object.values(weapons).find(w => w.rarity === "SSR").pageName;
+            setGridData("mc", "Berserker");
+            setGridData("char1", "Vikala");
+            setGridData("mh", weapon);
+            ["s-main", "s-support", "s1", "s-sub1"].forEach(slot => setGridData(slot, summon));
+        });
+        const visible = selector => page.evaluate(selector => {
+            const element = document.querySelector(selector);
+            return !!element && getComputedStyle(element).display !== "none";
+        }, selector);
+        assert.equal(await visible("#char1 .plus-mark"), false, "hidden until grid stats are shown");
+        await page.evaluate(() => setRightSideContent("stats"));
+        assert.equal(await visible("#char1 .plus-mark"), true);
+        assert.equal(await visible("#mh .plus-mark"), true);
+        assert.equal(await visible("#s1 .plus-mark"), true);
+        assert.deepEqual(await page.evaluate(() => ["#mc", "#s-support", "#s-sub1"].map(s => !!document.querySelector(`${s} .plus-mark`))),
+            [false, false, false]);
+        assert.equal(await page.evaluate(() => document.querySelectorAll("#s-main .plus-mark").length), 2, "both main summon buttons");
+
+        await page.click("#char1 .plus-mark");
+        assert.equal(await dropdownOpen(page), false, "clicking the input does not open the search");
+        await page.type("450");
+        assert.equal(await data(page, "char1Plus"), 300, "characters stop at +300");
+        await page.press("Enter");
+        assert.equal(await page.evaluate(() => document.querySelector("#char1 .plus-mark").value), "+300");
+
+        await page.click("#max-gear-plus-marks-button");
+        assert.deepEqual(await page.evaluate(() => ["mh", "s-main", "s1", "char1"].map(slot => teamData[`${slot}Plus`] ?? null)),
+            [99, 99, 99, 300], "characters keep their marks");
+        await page.evaluate(() => {
+            const input = document.querySelector("#char1 .plus-mark");
+            input.value = "";
+            input.dispatchEvent(new Event("input"));
+        });
+        await page.click("#max-gear-plus-marks-button");
+        assert.equal(await page.evaluate(() => teamData.char1Plus ?? null), null, "Max Gear + skips characters");
+        await page.click("#max-plus-marks-button");
+        assert.equal(await data(page, "char1Plus"), 300);
+        assert.deepEqual(await page.evaluate(() => ["mh", "s-main", "s1", "s-support", "s-sub1"].map(slot => teamData[`${slot}Plus`] ?? null)),
+            [99, 99, 99, null, null]);
+        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#s-main .plus-mark")].map(input => input.value)), ["+99", "+99"]);
+        const base = await page.evaluate(() => gridCharacterBaseStats("char1"));
+        const plain = await page.evaluate(() => {
+            const saved = { ...teamData };
+            Object.keys(teamData).filter(key => key.endsWith("Plus")).forEach(key => delete teamData[key]);
+            const result = gridCharacterBaseStats("char1");
+            teamData = saved;
+            return result;
+        });
+        assert.equal(base.atk - plain.atk, 900);
+        assert.equal(base.summonAtk - plain.summonAtk, 2 * 495, "s-main and s1, not the support or sub summon");
+
+        // A right click clears the marks, keeps the item, and clears the main summon's mirror too.
+        await page.click("#s-main .plus-mark", { button: "right" });
+        assert.equal(await data(page, "s-mainPlus"), undefined);
+        assert.ok(await data(page, "s-main"), "the summon stays");
+        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#s-main .plus-mark")].map(input => input.value)), ["", ""]);
+        await page.click("#char1 .plus-mark", { button: "right" });
+        assert.equal(await data(page, "char1Plus"), undefined);
+        assert.equal(await page.evaluate(() => document.querySelector("#char1 .plus-mark").value), "");
+        assert.equal(await page.evaluate(() => gridCharacterBaseStats("char1").atk), plain.atk);
+
+        // The scroll wheel changes the marks by 1, by 10 with Shift, or to the max or 0 with Ctrl, and stays in range.
+        const wheel = (selector, deltaY, keys = {}) => page.evaluate(({ selector, deltaY, keys }) => {
+            const event = new WheelEvent("wheel", { deltaY, cancelable: true, bubbles: true, ...keys });
+            document.querySelector(selector).dispatchEvent(event);
+            return event.defaultPrevented;
+        }, { selector, deltaY, keys });
+        assert.equal(await wheel("#char1 .plus-mark", -100), true, "the page does not scroll");
+        assert.equal(await data(page, "char1Plus"), 1);
+        await wheel("#char1 .plus-mark", -100, { shiftKey: true });
+        assert.equal(await data(page, "char1Plus"), 11);
+        await wheel("#char1 .plus-mark", 100);
+        assert.equal(await page.evaluate(() => document.querySelector("#char1 .plus-mark").value), "+10");
+        await wheel("#char1 .plus-mark", -100, { ctrlKey: true });
+        assert.equal(await data(page, "char1Plus"), 300);
+        await wheel("#char1 .plus-mark", -100);
+        assert.equal(await data(page, "char1Plus"), 300);
+        await wheel("#char1 .plus-mark", 100, { ctrlKey: true });
+        assert.equal(await data(page, "char1Plus"), undefined);
+        await wheel("#s-main .plus-mark", -100);
+        assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#s-main .plus-mark")].map(input => input.value)), ["+1", "+1"]);
+
+        await page.evaluate(() => setRightSideContent("wiki"));
+        assert.equal(await visible("#char1 .plus-mark"), false);
+    }));
+
+    it("calculates base ATK and HP with plus marks, player rank and class mastery", () => withPage({
+        query: "?c=AW9$4&w=1i9z,1hOy,1hOy,1g7x$1,1hOy,1hOy,1gdF£75,1i9z,1i9z,1i9z&s=AWO,AR0,AST,ATb,AVt,AW6,APU,APU&mc=kqr"
+    }, async page => {
+        // A Bard MC at rank 425 (the default) with every class mastered and no EMPs, Therese without awakening levels
+        // ($4 in the URL), and +99 on every weapon and summon.
+        const stats = await page.evaluate(() => {
+            gridStatsAvailable = true;
+            setRightSideContent("stats");
+            applyMaxPlusMarks();
+            delete teamData.char1Plus;
+            return ["mc", "char1"].map(slot => {
+                const base = gridCharacterBaseStats(slot);
+                return [base.baseAtk, base.baseHp];
+            });
+        });
+        assert.deepEqual(stats, [[74629, 14417], [60194, 11067]]);
+    }));
+
+    it("calculates base ATK and HP with awakenings, bonus ATK and HP, and Perpetuity wonders", () => withPage({
+        // The Zodiac wonder (verifier settings) applies to Vajra and Payila.
+        localStorage: { "zodiac-wonder": true },
+        query: "?c=AZ7$3,AZv$3,Aa0$3,ARm,AXT&w=1hA3.5$1,1hOz.4,1hOz.4,1hOz.4,1g6M.t1,1iRY.4,1iRY.4,1hut.5,1hfO.5$1,1iAz.4&s=AWO,AT4,AW6,AW4,AUU,AWc.0,AWI.0,APv&mc=Xwr,Xwr_wa_ex2,Xtd_wa_umex3,Xwr_wa_ex1&qs=3&opus=skill,echo&dest=auto&mino=17"
+    }, async page => {
+        // A Wizard Origin MC at rank 425 with every class mastered and 25% Staff and Harp Specialty EMPs, and Vajra, Yoruichi
+        // and Payila with Multiattack awakenings. No plus marks; bonus ATK and HP from other sources.
+        const result = await page.evaluate(() => {
+            gridStatsAvailable = true;
+            // Every specialty EMP of the Wizard Origin MC's preset at level 3: 25% for each of its weapon types.
+            const preset = addEmpPreset();
+            updateEmpPreset(preset.id, p => [22, 30, 64, 23, 31, 65, 83, 97].forEach(id => p.levels[id] = 3));
+            setEmpPresetClasses(preset.id, ["Wizard Origin"], true);
+            Object.assign(gridStatsBonusAtk, { mc: 13000, char1: 5400, char2: 4800, char3: 4100 });
+            Object.assign(gridStatsBonusHp, { mc: 8000, char1: 4950, char2: 4750, char3: 4050 });
+            setRightSideContent("stats");
+            renderGridStats();
+            const slots = ["mc", "char1", "char2", "char3"];
+            const hp = slot => calcCharStats(slot).filter(s => s.statName === MODS.hp);
+            return {
+                base: slots.map(slot => [gridCharacterBaseStats(slot).baseHp, gridCharacterBaseStats(slot).baseAtk]),
+                gridHp: slots.map(slot => hp(slot).filter(s => s.frame === "grid").reduce((sum, s) => sum + s.value, 0)),
+                wonderHp: slots.map(slot => hp(slot).filter(s => s.frame === "wonder").reduce((sum, s) => sum + s.value, 0))
+            };
+        });
+        assert.deepEqual(result.base, [[22318, 90250], [14559, 68580], [14344, 66655], [13925, 66724]]);
+        result.gridHp.forEach(value => assert.ok(Math.abs(value - 84) < 1, `grid HP ${value}`));
+        assert.deepEqual(result.wonderHp, [0, 10, 0, 10]);
+    }));
+
+    it("rounds max HP up", () => withPage({
+        query: "?c=AU2$1,AR8.5&w=1iAB.t5,1g7r.4,1g7r.4,1gd9.5,1g7r.4,1g7r.4,1gsh.4$1,1h9j.4$1,1h9j.4$1,1h9j.4$1&s=AWO,AR0,AW5,ATb,AVt,AW6,APb,APb&mc=kqr,ksT_mc_ex1&opus=skill,Honing&dest=auto"
+    }, async page => {
+        // Mireille and Risette with 750 bonus HP and +99 on every weapon and summon: 12,432 base HP × 2.212 = 27,499.58.
+        const max = await page.evaluate(() => {
+            gridStatsAvailable = true;
+            setRightSideContent("stats");
+            applyMaxPlusMarks();
+            ["char1", "char2"].forEach(slot => delete teamData[`${slot}Plus`]);
+            gridStatsBonusHp.char1 = 750;
+            renderGridStats();
+            return maxHp(gridCharacterBaseStats("char1").baseHp, calcCharStats("char1"));
+        });
+        assert.equal(max, 27500);
+    }));
+
+    it("rounds max HP up for every character", () => withPage({
+        query: "?c=AWU,AR8.5&w=1gcK,1hOz,1hOz,1hOz,1hOz,1hOz,1hA3$1,1gcK,1gcK,1hPK£73&s=AWO,AR0,AW5,ATb,AVt,AW6,APv,APv&mc=VF7,1G5x_sw_s3"
+    }, async page => {
+        // Monika (Summer) with 600 bonus HP and +99 on every weapon and summon: 13,905 base HP × 1.24 = 17,242.2.
+        const [base, max] = await page.evaluate(() => {
+            gridStatsAvailable = true;
+            setRightSideContent("stats");
+            applyMaxPlusMarks();
+            ["char1", "char2"].forEach(slot => delete teamData[`${slot}Plus`]);
+            gridStatsBonusHp.char1 = 600;
+            renderGridStats();
+            const baseHp = gridCharacterBaseStats("char1").baseHp;
+            return [baseHp, maxHp(baseHp, calcCharStats("char1"))];
+        });
+        assert.deepEqual([base, max], [13905, 17243]);
     }));
 
     it("opens an item's wiki page with a middle click", () => withPage(async page => {

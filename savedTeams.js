@@ -1,7 +1,8 @@
 // Saved teams: share URLs (exportURL) stored in the browser by team name. Loading one imports its URL.
 // The key differs from the skill cap verifier's "saved-teams", which shares this origin's storage on GitHub Pages.
-// Each team is { url, preview }, where preview holds the hosted image URLs its slots showed when saved (no image data),
-// so the team list can show a small preview on hover. Older entries are a bare URL string and have no preview.
+// Each team is { url, preview, plus }, where preview holds the hosted image URLs its slots showed when saved (no image data),
+// so the team list can show a small preview on hover, and plus the plus marks by slot (teamData's <slot>Plus), which share
+// URLs leave out. Older entries are a bare URL string and have no preview or plus marks.
 const savedTeamsKey = "grid-maker-saved-teams";
 // The team last saved or loaded, which Save Team overwrites. Without one, Save Team asks for a name.
 let currentSavedTeam = null;
@@ -46,18 +47,44 @@ function savedTeamPreview() {
     return preview;
 }
 
+// The grid's plus marks by slot, e.g. { mh: 99, char1: 300 } (only slots with marks).
+function savedTeamPlusMarks() {
+    return Object.fromEntries(Object.entries(teamData)
+        .filter(([key, value]) => key.endsWith("Plus") && value > 0)
+        .map(([key, value]) => [key.slice(0, -"Plus".length), value]));
+}
+
+function savedPlusMarks(team) {
+    const plus = typeof team === "object" ? team?.plus : null;
+    return plus && typeof plus === "object" ? plus : {};
+}
+
+// Sets a loaded team's plus marks through their inputs, so they show and the main summon's mirror follows. Slots
+// without an input (empty, or items that can't have marks) are skipped.
+function applySavedPlusMarks(plus) {
+    for (const [slot, marks] of Object.entries(plus)) {
+        const input = document.querySelector(`[id="${slot}"] .plus-mark`);
+        if (!input || !(Number(marks) > 0)) continue;
+        input.value = `+${marks}`;
+        input.dispatchEvent(new Event("input"));
+    }
+}
+
 function saveTeam(name) {
     const teams = readSavedTeams();
-    teams[name] = { url: exportURL(), preview: savedTeamPreview() };
+    const plus = savedTeamPlusMarks();
+    teams[name] = { url: exportURL(), preview: savedTeamPreview(), ...(Object.keys(plus).length ? { plus } : {}) };
     writeSavedTeams(teams);
     setCurrentSavedTeam(name);
 }
 
 function loadSavedTeam(name) {
-    const url = savedTeamUrl(readSavedTeams()[name]);
+    const team = readSavedTeams()[name];
+    const url = savedTeamUrl(team);
     if (!url) return false;
     try {
         importURL(new URL(url).searchParams);
+        applySavedPlusMarks(savedPlusMarks(team));
         setCurrentSavedTeam(name);
         return true;
     } catch (error) {
@@ -79,12 +106,19 @@ function setCurrentSavedTeam(name) {
     updateSaveTeamButton();
 }
 
-// Whether the grid matches the current team as saved. Compares query strings, so it ignores which page saved the team.
+// Whether the grid matches the current team as saved. Compares query strings, so it ignores which page saved the team,
+// and plus marks. Teams saved before grid codes have version 1 URLs, so they are compared with the grid's version 1 URL.
 function savedTeamUnchanged() {
-    const saved = currentSavedTeam && savedTeamUrl(readSavedTeams()[currentSavedTeam]);
+    const team = currentSavedTeam && readSavedTeams()[currentSavedTeam];
+    const saved = savedTeamUrl(team);
     if (!saved) return false;
+    const plus = savedPlusMarks(team), current = savedTeamPlusMarks();
+    const plusSlots = new Set([...Object.keys(plus), ...Object.keys(current)]);
+    if ([...plusSlots].some(slot => Number(plus[slot] ?? 0) !== (current[slot] ?? 0))) return false;
     try {
-        return new URL(saved).search === new URL(exportURL()).search;
+        const savedParams = new URL(saved).searchParams;
+        const current = savedParams.has("g") || !isURLV1(savedParams) ? exportURL() : exportURLV1();
+        return new URL(saved).search === new URL(current).search;
     } catch {
         return false;
     }

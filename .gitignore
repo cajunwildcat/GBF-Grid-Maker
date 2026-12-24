@@ -1,1 +1,4 @@
 .vscode/
+# Load time results, specific to the machine that measured them
+tests/perf/baseline.json
+tests/perf/history.jsonl

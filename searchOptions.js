@@ -1,3 +1,4 @@
+// Share URLs store a selectable skill as its index in these lists (gridCode.js): add options only at the end.
 const opusSkillOptions = {
     skill2: [
         { label: "Auto", jplabel: "アルファ", metatags: ["auto", "α Revelation", "normal", "alpha"], img: "./assets/Ws_skill_normal_limit.webp" },

@@ -33,22 +33,70 @@ function verifierCharacterData(slot) {
         : characters?.[id]?.element;
     return {
         slot,
+        id,
         name: teamData[slot],
         mc: slot === "mc",
-        className: slot === "mc" ? classes?.[id]?.name ?? teamData.mc : null,
+        className: slot === "mc" ? classForId(id)?.name ?? teamData.mc : null,
         awakening: slot === "mc" ? null : capitalize(teamData[`${slot}Awk`] ?? "balanced"),
         element: capitalize(element),
+        // Included in stats; the verifier's DMG Arcarum ring of the element doesn't stack with it.
+        arcarumSummonAmp: arcarumSummonAmp(element?.toLowerCase()),
+        // The MC's EMP elemental ATK by damage element; stats holds the one for their own element.
+        empElemAtk: slot === "mc" ? mcEmpBonuses(classForId(id)?.name ?? teamData.mc).elemAtk : null,
         hpPercent: gridStatsHP[slot],
+        currentHp: base ? currentHpAt(maxHp(base.baseHp, stats), gridStatsHP[slot]) : null,
+        bonusAtk: gridStatsBonusAtk[slot] ?? 0,
         stats: stats.map(({ statName, value, frame }) => ({ statName, value, frame })),
         base,
         maxHp: base ? maxHp(base.baseHp, stats) : null
     };
 }
 
+// The grid and its inputs, for the verifier's Copy Debug button: the grid code (g) holds the team, and values at their
+// defaults are left out.
+function gridDebugData() {
+    const changed = (values, normal) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== normal));
+    return compactGridDebug({
+        g: new URL(exportURL()).searchParams.get("g"),
+        plus: savedTeamPlusMarks(),
+        bonusAtk: changed(gridStatsBonusAtk, 0),
+        bonusHp: changed(gridStatsBonusHp, 0),
+        hpPercent: changed(gridStatsHP, 100),
+        turn: gridStatsTurn === 1 ? null : gridStatsTurn,
+        arcarum: gridStatsArcarum || null,
+        buffCrit: gridStatsBuffCrit || null
+    });
+}
+
+function compactGridDebug(data) {
+    return Object.fromEntries(Object.entries(data).filter(([, value]) =>
+        value !== null && !(typeof value === "object" && !Object.keys(value).length)));
+}
+
+// Restores a copied grid (importDebug in the verifier's console).
+function importGridDebugData({ g, plus = {}, bonusAtk = {}, bonusHp = {}, hpPercent = {}, turn = 1, arcarum = false, buffCrit = false }) {
+    if (g) importURL(new URLSearchParams({ g }));
+    else clearGrid();
+    applySavedPlusMarks(plus);
+    gridStatsTurn = turn;
+    gridStatsArcarum = arcarum;
+    gridStatsBuffCrit = buffCrit;
+    for (const slot of verifierSlots) gridStatsHP[slot] = hpPercent[slot] ?? 100;
+    updateGridStatsEnabled();
+    // Calculating the new team sets bonuses from saved character EMPs, so the copied bonuses are set after it.
+    renderGridStats();
+    for (const slot of verifierSlots) {
+        gridStatsBonusAtk[slot] = bonusAtk[slot] ?? 0;
+        gridStatsBonusHp[slot] = bonusHp[slot] ?? 0;
+    }
+    renderGridStats();
+}
+
 function verifierGridData() {
     return {
         turn: gridStatsTurn,
         arcarum: gridStatsArcarum,
+        debug: gridDebugData(),
         chars: Object.fromEntries(verifierSlots.map(slot => [slot, verifierCharacterData(slot)]))
     };
 }
@@ -70,20 +118,34 @@ window.addEventListener("message", event => {
         case "verifier-closed":
             setTimeout(updateGridStatsEnabled, 500);
             break;
-        // HP and turn inputs of the popup, for the grid stats that depend on them.
-        case "set-hp": {
+        // Flat ATK from the verifier's EMP import.
+        case "set-bonus-atk": {
+            const { slot, atk } = event.data;
+            if (!verifierSlots.includes(slot) || !Number.isFinite(atk)) return;
+            gridStatsBonusAtk[slot] = atk;
+            scheduleGridStatsUpdate();
+            break;
+        }
+        // Flat HP from the verifier's EMP import.
+        case "set-bonus-hp": {
             const { slot, hp } = event.data;
-            if (!verifierSlots.includes(slot) || !Number.isFinite(hp) || hp < 0 || hp > 100) return;
-            gridStatsHP[slot] = hp;
+            if (!verifierSlots.includes(slot) || !Number.isFinite(hp)) return;
+            gridStatsBonusHp[slot] = hp;
             scheduleGridStatsUpdate();
             break;
         }
-        case "set-turn": {
-            const { turn } = event.data;
-            if (!Number.isSafeInteger(turn) || turn < 1) return;
-            gridStatsTurn = turn;
+        case "import-debug":
+            importGridDebugData(event.data.grid ?? {});
+            verifierWindow.postMessage({ type: "debug-imported" }, "*");
+            break;
+        // Player rank, class mastery or wonders changed in the verifier's settings (saved in localStorage).
+        case "mc-settings-changed":
             scheduleGridStatsUpdate();
             break;
-        }
     }
+});
+
+// The verifier's settings are shared through localStorage, also with a verifier opened on its own.
+window.addEventListener("storage", event => {
+    if ([unmasteredStorageKey, playerRankStorageKey, mcEmpStorageKey, ...wonderStorageKeys].includes(event.key)) scheduleGridStatsUpdate();
 });
