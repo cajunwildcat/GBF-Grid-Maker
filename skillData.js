@@ -122,9 +122,10 @@ function newWorldFirstSkills(names) {
     ].map(stat => mainhandOnly ? { ...stat, source: { slot: "mh" } } : stat);
     return Object.fromEntries(names.map(name => [name, { 10: stats(name, 18, true), 15: stats(name, 23), 20: stats(name, 25.5) }]));
 }
-// Divine Ruination/Honing/Fathoms: 40 EX Might and 7 DMG cap plus their own stats, all requiring a 280% elemental aura.
+// Divine Ruination/Honing/Fathoms: 40 EX Might and 7 DMG cap plus their own stats for allies of the weapon's element,
+// all requiring a 280% elemental aura.
 function opusDivineSkill(extras) {
-    return [[MODS.ex_might, 40], [MODS.dmg_cap, 7], ...extras].map(([statName, value]) => ({ value, statName, target: "all", when: { elementAura: true } }));
+    return [[MODS.ex_might, 40], [MODS.dmg_cap, 7], ...extras].map(([statName, value]) => ({ value, statName, target: { element: "<element>" }, when: { elementAura: true } }));
 }
 // Boostable Dark Opus third skills by selection tag: [skill family, size]. Renunciation weapons get the Omega
 // version (big: "<omega prefix> <family> III", medium: "... II") and Repudiation weapons the Optimus one.
@@ -141,8 +142,18 @@ function mikillLas(multiattackPenalty) {
     ];
 }
 
-function awakeningStats(target, entries, extra = {}) {
-    return entries.map(([statName, value]) => ({ statName, value, target, ...extra }));
+// Awakening stats share a target and any extra conditions. base holds the flat ATK and HP the awakening adds to the
+// weapon's own stats (at max awakening level), which count toward base ATK and HP (baseStats.js), not the grid stats.
+function awakeningStats(target, entries, { base, ...extra } = {}) {
+    const stats = entries.map(([statName, value]) => ({ statName, value, target, ...extra }));
+    if (base) stats.base = base;
+    return stats;
+}
+
+// A weapon awakening as teamData stores it (e.g. "Attack", "C.A.", "Skill DMG"), as a key of weaponAwakeningData.
+function weaponAwakeningKey(awk) {
+    const key = String(awk ?? "").toLowerCase().replaceAll(".", "");
+    return key === "skill dmg" ? "skill" : key;
 }
 
 const weaponAwakeningData = {
@@ -152,9 +163,9 @@ const weaponAwakeningData = {
         skill: awakeningStats({ weapon: "<weapon type>" }, [[MODS.normal_might, 10], [MODS.ex_might, 10], [MODS.skill_dmg_cap, 10], [MODS.skill_dmg_supp, 20000]])
     },
     ennead: {
-        attack: awakeningStats("all", [[MODS.normal_might, 25]]), // Flat ATK +500
-        defense: awakeningStats("all", [[MODS.def, 10], [MODS.hp, 25]]), // Flat HP +100
-        special: awakeningStats("all", [[MODS.ca_dmg_cap, 5], [MODS.dmg_cap, 3]]) // Flat HP +50, ATK +200
+        attack: awakeningStats("all", [[MODS.normal_might, 25]], { base: { atk: 500 } }),
+        defense: awakeningStats("all", [[MODS.def, 10], [MODS.hp, 25]], { base: { hp: 100 } }),
+        special: awakeningStats("all", [[MODS.ca_dmg_cap, 5], [MODS.dmg_cap, 3]], { base: { atk: 200, hp: 50 } })
     },
     exo: {
         // Weapon-specific attack bonus is unimplemented: CA supp +300000, DMG supp +30000,
@@ -171,19 +182,19 @@ const weaponAwakeningData = {
         multiattack: awakeningStats("all", [[MODS.da, 20], [MODS.ta, 10]])
     },
     pg: {
-        attack: awakeningStats("all", [[MODS.ex_might, 15]]), // Flat ATK +500
-        defense: awakeningStats("all", [[MODS.def, 20]]), // Flat HP +1000
-        special: awakeningStats("all", [[MODS.skill_dmg_cap, 5], [MODS.dmg_cap, 3]]) // Flat HP +50, ATK +200
+        attack: awakeningStats("all", [[MODS.ex_might, 15]], { base: { atk: 500 } }),
+        defense: awakeningStats("all", [[MODS.def, 20]], { base: { hp: 1000 } }),
+        special: awakeningStats("all", [[MODS.skill_dmg_cap, 5], [MODS.dmg_cap, 3]], { base: { atk: 200, hp: 50 } })
     },
     "10star": {
-        attack: awakeningStats({ element: "<element>" }, [[MODS.normal_might, 35]]), // Flat ATK +500
+        attack: awakeningStats({ element: "<element>" }, [[MODS.normal_might, 35]], { base: { atk: 500 } }),
         defense: awakeningStats({ element: "<element>" }, [[MODS.def, 15], [MODS.hp, 55]]),
-        special: awakeningStats({ element: "<element>" }, [[MODS.ca_dmg_cap, 7], [MODS.dmg_cap, 5]]) // Flat HP +50, ATK +200
+        special: awakeningStats({ element: "<element>" }, [[MODS.ca_dmg_cap, 7], [MODS.dmg_cap, 5]], { base: { atk: 200, hp: 50 } })
     },
     revansmkII: {
-        attack: awakeningStats({ element: "<element>" }, [[MODS.normal_might, 35], [MODS.ex_might, 10], [MODS.elem_atk, 15]]), // Flat ATK +500
+        attack: awakeningStats({ element: "<element>" }, [[MODS.normal_might, 35], [MODS.ex_might, 10], [MODS.elem_atk, 15]], { base: { atk: 500 } }),
         defense: awakeningStats({ element: "<element>" }, [[MODS.def, 15], [MODS.hp, 55], [MODS.debuff_res, 5], [MODS.heal_cap, 5], ["<advantage> reduction", 5]]),
-        special: awakeningStats({ element: "<element>" }, [[MODS.ca_dmg_cap, 10], [MODS.skill_dmg_cap, 5], [MODS.na_dmg_cap, 4], [MODS.dmg_cap, 5]]) // Flat HP +50, ATK +200
+        special: awakeningStats({ element: "<element>" }, [[MODS.ca_dmg_cap, 10], [MODS.skill_dmg_cap, 5], [MODS.na_dmg_cap, 4], [MODS.dmg_cap, 5]], { base: { atk: 200, hp: 50 } })
     },
     rowv: {
         attack: awakeningStats("all", [[MODS.normal_might, 35]]),
@@ -195,6 +206,22 @@ const weaponAwakeningData = {
     angelos: { attack: awakeningStats({ weapon: ["axe", "staff"] }, [[MODS.na_dmg_cap, 10], [MODS.ex_might, 10], [MODS.hp, 10]]) },
     moros: { ca: awakeningStats({ weapon: ["sabre", "bow"] }, [[MODS.ca_dmg_cap, 20], [MODS.ex_might, 10], [MODS.hp, 10]]) }
 };
+
+// Character awakenings at max level (every level's bonus summed): flat ATK and HP added to the character's base stats
+// (baseStats.js), and stats for the character (frame "awakening", not capped). DA and TA include Balanced's multiattack.
+const characterAwakeningData = {
+    balanced: { atk: 4000, hp: 2000, stats: [[MODS.passive_ca_dmg, 20], [MODS.da, 4], [MODS.ta, 4]] },
+    attack: { atk: 8000, hp: 0, stats: [[MODS.passive_ca_dmg, 25], [MODS.ca_dmg_cap, 15]] },
+    defense: { atk: 1000, hp: 4000, stats: [[MODS.def, 20], [MODS.dmg_reduction, 5]] },
+    multiattack: { atk: 3000, hp: 0, stats: [[MODS.da, 10], [MODS.ta, 5], [MODS.passive_ca_dmg, 5], [MODS.na_dmg_amp, 5], [MODS.na_dmg_cap, 5]] },
+    // No awakening levels.
+    none: { atk: 0, hp: 0, stats: [] }
+};
+
+// A character slot's awakening (characters are Balanced unless set).
+function characterAwakening(awk) {
+    return characterAwakeningData[String(awk ?? "balanced").toLowerCase()] ?? characterAwakeningData.balanced;
+}
 
 // Every omega, odious and optimus aura prefix, grouped by lowercase element.
 const auraPrefixesByElement = {};
@@ -216,6 +243,7 @@ const gridSkillCaps = {
     [MODS.normal_enmity]: { cap: 800 },
     [MODS.omega_enmity]: { cap: 800 },
     [MODS.od_enmity]: { cap: 800 },
+    [MODS.passive_enmity]: { cap: Number.POSITIVE_INFINITY },
     [MODS.ex_might]: { cap: Number.POSITIVE_INFINITY },
     [MODS.ex_might_sp]: { cap: 80 },
     [MODS.perpetuity]: { cap: Number.POSITIVE_INFINITY },
@@ -271,12 +299,14 @@ const gridSkillCaps = {
     [MODS.wind_reduction]: { cap: 30 },
     [MODS.light_reduction]: { cap: 30 },
     [MODS.dark_reduction]: { cap: 30 },
+    [MODS.dmg_reduction]: { cap: Number.POSITIVE_INFINITY },
     [MODS.null_amp]: { cap: Number.POSITIVE_INFINITY },
     //yellow
     [MODS.dmg_cap]: { cap: 20 },
     [MODS.dmg_cap_sp]: { cap: 20 },
     [MODS.na_dmg_cap]: { cap: 20 },
     [MODS.weapon_ca_dmg]: { cap: 120 },
+    [MODS.passive_ca_dmg]: { cap: Number.POSITIVE_INFINITY },
     [MODS.ca_dmg_cap]: { cap: 100 },
     [MODS.ca_dmg_supp]: { cap: 1000000 },
     [MODS.ca_dmg_supp_sp]: { cap: Number.POSITIVE_INFINITY },
@@ -1234,7 +1264,8 @@ const weaponSkillData = {
         ...opusRevelation("skill", MODS.skill_dmg_cap, 50, [/* ["skill hit rate", 5, 10] */]),
         ...opusRevelation("ca", MODS.ca_dmg_cap, 50, [[MODS.sp_ca_dmg_cap, 2.5, 5]]),
         ...opusRevelation("cb", MODS.cb_dmg_cap, 50, [[MODS.fc_dmg_cap, 10, 20]]),
-        // Unboostable third skills (Pendulum keys) affect every ally; stats with when: { elementAura: true } apply only while the
+        // Unboostable third skills (Pendulum keys) affect every ally, except Divine Ruination/Honing/Fathoms, which affect allies
+        // of the weapon's element; stats with when: { elementAura: true } apply only while the
         // weapon element's Omega, Taboo or Optimus boost is at least 280%. Boostable ones are listed in opusBoostableSkills.
         "3:apple": [{ value: 100, statName: MODS.weapon_ca_dmg, target: "all" }, { value: 30, statName: MODS.ca_dmg_cap, target: "all" }],
         "3:conduct": [{ value: 5, statName: MODS.turn_dmg, target: "all" }],
@@ -4095,6 +4126,13 @@ const characterPassiveData = {
         }
     },
     "3020074000": { sub: { 0: [{ value: 5, statName: MODS.ta, target: { element: "earth" } }] } }, // Catura (Event)
+    /// Passive enmity (coefficient 10, 30 at 0 HP) for all allies, based on own current and max HP (sourceHp).
+    //Scathacha
+    "3040122000": { main: { 0: [{ value: ({ sourceHp }) => EnmityFromHp(sourceHp.current, sourceHp.max, 10), statName: MODS.passive_enmity, target: "all" }] } },
+    //Gawain (Light)
+    "3040298000": { main: { 0: [{ value: ({ sourceHp }) => EnmityFromHp(sourceHp.current, sourceHp.max, 10), statName: MODS.passive_enmity, target: "all" }] } },
+    //Yusis (Fire)
+    "3040253000": { main: { 0: [{ value: ({ sourceHp }) => EnmityFromHp(sourceHp.current, sourceHp.max, 10), statName: MODS.passive_enmity, target: "all" }] } },
     // Ilsa (Formal): Gun- or Bow-specialty Water allies gain effects in order by how many of them are main allies.
     "3040599000": { main: { 0: alliesCountEffects({ element: "water", weapon: ["gun", "bow"] }, [
         { value: 30000, statName: MODS.na_dmg_supp },
@@ -4125,6 +4163,12 @@ function EnmityFormula(hp, coef) {
     let invhp = (100 - hp) / 100;
     let res = coef * ((1 + 2 * invhp) * invhp);
     return res;
+}
+
+// Enmity from current and max HP rather than an HP %, for full precision: 14023 of 14607 HP gives exactly what the game does.
+function EnmityFromHp(current, max, coef) {
+    const h = 1 - current / max;
+    return coef * ((1 + 2 * h) * h);
 }
 
 function GarrisonFormula(hp, coef) {

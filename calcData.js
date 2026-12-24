@@ -9,14 +9,15 @@ let calcData = {
     sSkills: [],
 };
 // Grid stats and the skill cap verifier are under development, so they are only available on the beta site, which GitHub Pages
-// serves from the /beta/ folder. The URL decides, so merging beta into main needs no change here. While false, the settings don't offer the Grid Stats panel (whose
+// serves from the /beta/ folder, and in local development (localhost, 127.0.0.1 or a file:// page). The URL decides, so merging beta into main needs no change here. While false, the settings don't offer the Grid Stats panel (whose
 // Verifier button is the only way to open the verifier), a saved choice of it falls back to none, and gridStatsShown (main.js)
 // is false, so no grid stat calculations or warnings run. Tests turn it on.
-let gridStatsAvailable = typeof location !== "undefined" && /\/beta(\/|$)/.test(location.pathname);
+let gridStatsAvailable = typeof location !== "undefined" && (/\/beta(\/|$)/.test(location.pathname)
+    || location.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname));
 // Grid stat calculations run only while set; updateGridStatsEnabled (main.js) keeps it equal to gridStatsActive().
 let enableCalcs = gridStatsAvailable;
 // Stat frames that are not capped and don't count toward grid caps or overskills: summon auras and character passives.
-const uncappedFrames = new Set(["summon", "character"]);
+const uncappedFrames = new Set(["summon", "character", "mastery", "emp", "awakening", "wonder"]);
 
 function getSkillLevelStats(levels, skillLevel) {
     return levels?.[skillLevel] ?? null;
@@ -63,11 +64,53 @@ function meetsPartyConditions({ when }) {
     return !when?.mainAllies || mainAllyCount(when.mainAllies.target) >= when.mainAllies.count;
 }
 
+// The HP % set in the grid stats table for a main ally's party slot (mc, char1–char3); 100 for any other slot.
+function allyHp(slot) {
+    return (typeof gridStatsHP !== "undefined" ? gridStatsHP[slot] : undefined) ?? 100;
+}
+
+// Current HP at an HP %: the game rounds the HP lost down, so current HP rounds up (14023 of 14607 at 96%). Cuts in steps
+// can leave more (two 25% cuts of 15930 leave 7966), which the current HP input can set. The tolerance keeps floating point
+// error from rounding a whole number up.
+function currentHpAt(max, percent) {
+    return Math.ceil(max * percent / 100 - 1e-6);
+}
+
+let computingAllyHp = false;
+// A main ally's current and max HP as the grid stats table shows them at an HP %: max HP from their base HP and stats, and
+// current HP from the HP % (currentHpAt). Null without base stats, or while calculating them, which needs the ally's stats.
+function characterHpValues(slot, percent, turn, arcarum, buffCrit) {
+    if (computingAllyHp || !calcData.chars[slot] || typeof gridCharacterBaseStats !== "function" || typeof maxHp !== "function") return null;
+    computingAllyHp = true;
+    try {
+        const base = gridCharacterBaseStats(slot);
+        if (!base) return null;
+        const max = maxHp(base.baseHp, calcCharStats(slot, percent, turn, arcarum, buffCrit) ?? []);
+        return { current: currentHpAt(max, percent), max };
+    } finally {
+        computingAllyHp = false;
+    }
+}
+
+// Passives based on their own HP (sourceHp, e.g. Scathacha) use these, as the game does; without them the HP % is used as
+// current HP out of 100.
+function allyHpValues(slot, turn, arcarum, buffCrit) {
+    const percent = allyHp(slot);
+    return characterHpValues(slot, percent, turn, arcarum, buffCrit) ?? { current: percent, max: 100 };
+}
+
+// The HP % that stats use: current HP out of max HP, as in game, which can differ from the set HP % since current HP is a
+// whole number. At 100% they are the same.
+function effectiveHpPercent(slot, percent, turn, arcarum, buffCrit) {
+    const own = percent < 100 ? characterHpValues(slot, percent, turn, arcarum, buffCrit) : null;
+    return own?.max > 0 ? own.current / own.max * 100 : percent;
+}
+
 function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit = false) {
     if (!enableCalcs) return;
     const partySlot = partySlotOf(charSlot);
     let skillInfo = {
-        hp: hp,
+        hp: effectiveHpPercent(charSlot, hp, turn, arcarum, buffCrit),
         turn: turn,
         arcarum: arcarum,
         weapons: calcData.weaps,
@@ -75,7 +118,7 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
     }
     let char = calcData.chars[charSlot];
     // Summon auras and character passives: their aura boosts are not capped and their stats don't count toward grid caps.
-    let passives = [...activeSummonSkills(calcData.sSkills), ...calcData.cSkills];
+    let passives = [...withHpRingWonders(activeSummonSkills(calcData.sSkills)), ...calcData.cSkills];
     // Weapon skill stats, summon aura stats (frame "summon") and character passive stats (frame "character") that apply to this character.
     let wSkills = [...calcData.wSkills, ...passives.filter(s => s.statName)].filter(s =>
         matchesTarget(s.target, char.tags, partySlot) && matchesSource(s) && meetsPartyConditions(s)
@@ -104,7 +147,11 @@ function calcCharStats(charSlot, hp = 100, turn = 1, arcarum = false, buffCrit =
         if (typeof (s.value) == "function") {
             // the target's element, when it names exactly one
             const element = typeof s.target?.element === "string" ? s.target.element : undefined;
-            s.value = s.value({ ...skillInfo, element, weaponSlot: s.addedBy, omegaPrefix: s.omegaPrefix, tabooPrefix: s.tabooPrefix });
+            s.value = s.value({
+                ...skillInfo, element, weaponSlot: s.addedBy, omegaPrefix: s.omegaPrefix, tabooPrefix: s.tabooPrefix,
+                // { current, max } HP of the party slot that added the stat; calculated only for stats that read it.
+                get sourceHp() { return allyHpValues(s.addedBy, turn, arcarum, buffCrit); }
+            });
         }
         if (s.boostedBy) s.value = s.value + (s.value * (auraBoosts[s.boostedBy] || 0)) / 100;
         if (s.maxValue !== undefined) s.value = Math.min(s.value, s.maxValue);
@@ -196,6 +243,41 @@ function activeSummonSkills(sSkills) {
         if (s.auraType === "sub" && !(best[s.summonId]?.rank >= s.uncapRank)) best[s.summonId] = { rank: s.uncapRank, slot: s.addedBy };
     });
     return sSkills.filter(s => s.auraType !== "sub" || best[s.summonId].slot === s.addedBy);
+}
+
+// HP ring wonders (verifier settings, hpRingWonders in verifier/mc-classes.js) give the HP of their element's HP Arcarum
+// summon at max uncap (frame "wonder"; light and dark have no HP Arcarum summon and use the same value). A ring doesn't
+// stack with that summon, and is never lower than it, so it replaces the summon's sub aura HP. It does stack with other
+// summons' sub aura HP: The Devil's ring, The Devil and Red Hare give 30 + 30 (The Devil and Red Hare alone don't stack).
+const hpArcarumSummons = { fire: "2040240000", water: "2040236000", earth: "2040241000", wind: "2040239000" };
+const defaultHpRingWonder = 30;
+
+function hpRingWonderValue(element) {
+    const values = Object.values(summonAuraData[hpArcarumSummons[element]]?.sub ?? {}).flat()
+        .filter(effect => effect.statName === MODS.hp && typeof effect.value === "number").map(effect => effect.value);
+    return values.length ? Math.max(...values) : defaultHpRingWonder;
+}
+
+// The Arcarum summons whose sub aura gives elem amp, by element. The verifier's DMG Arcarum rings are mutual-highest with them.
+const ampArcarumSummons = { fire: "2040244000", water: "2040243000", earth: "2040237000", wind: "2040245000", light: "2040242000", dark: "2040238000" };
+
+// The elem amp that the equipped DMG Arcarum summon of an element gives its allies as a sub summon (0 if there is none).
+function arcarumSummonAmp(element) {
+    return activeSummonSkills(calcData.sSkills)
+        .filter(s => s.summonId === ampArcarumSummons[element] && s.auraType === "sub" && s.statName === MODS.elem_dmg_amp)
+        .reduce((sum, s) => sum + s.value, 0);
+}
+
+// Active summon skills with the enabled HP ring wonders: each ring is a stat of its own and replaces its HP Arcarum
+// summon's sub aura HP.
+function withHpRingWonders(sSkills) {
+    const rings = typeof hpRingWonders === "function" ? hpRingWonders() : [];
+    if (!rings.length) return sSkills;
+    const replaced = new Set(rings.map(element => hpArcarumSummons[element]).filter(Boolean));
+    return [
+        ...sSkills.filter(s => !(replaced.has(s.summonId) && s.auraType === "sub" && s.statName === MODS.hp)),
+        ...rings.map(element => ({ value: hpRingWonderValue(element), statName: MODS.hp, target: { element }, addedBy: `${element}-hp-ring`, frame: "wonder" }))
+    ];
 }
 
 // While grid stats are shown, main and support summons without main aura data show a warning icon (on both s-main buttons).
@@ -360,7 +442,7 @@ function addWeaponSkillCalcData(wSkillInfo, weaponSlot) {
         }
         push(weaponSkillData["dark opus"][`3:${selection}`]?.map(({ when, ...stat }) => when?.elementAura
             ? { ...stat, value: info => HasElementalAuraBoost(info, element) ? stat.value : 0 }
-            : stat));
+            : stat), { element });
     }
     //selected Dark Opus second skills, named "Dark Opus 2:<selection>[:<upgrade 1 or 2>]"
     else if (/^Dark Opus 2:\w+(?::[12])?$/.test(skillName)) {
@@ -487,8 +569,7 @@ function addAwakeningStats(button, weapon, awk) {
     //TODO: handle character awakening
     if (!weapon) return;
     calcData.wSkills = calcData.wSkills.filter(s => s.addedBy != `${button.id}Awk`);
-    awk = awk.toLowerCase().replaceAll(".", "");
-    if (awk === "skill dmg") awk = "skill";
+    awk = weaponAwakeningKey(awk);
     if (awk === "empty") return;
     const stats = weaponAwakeningData[weapon.awakening]?.[awk];
     if (!stats) {

@@ -167,15 +167,6 @@ input.empty {
     width: 25px;
 }
 
-#elem-wonders {
-    display: grid;
-    grid-template-columns: repeat(6, auto);
-
-    input {
-        vertical-align: center;
-    }
-}
-
 #mods-area-top {
     display: flex;
     flex-direction: column;
@@ -211,6 +202,295 @@ input.empty {
 
 #amp-wonder-input {
     margin-left: 4px;
+}
+
+#settings-dialog {
+    max-width: min(46em, 92vw);
+    max-height: 90vh;
+
+    &::backdrop {
+        background: rgba(0, 0, 0, 0.4);
+    }
+
+    h2 {
+        margin: 0;
+    }
+
+    h3 {
+        margin: 0.8em 0 0.4em;
+    }
+
+    /* Only the close button stays in view while the settings scroll. */
+    #close-settings-button {
+        position: sticky;
+        top: 0;
+        float: right;
+        z-index: 1;
+    }
+}
+
+#char-emp-dialog {
+    width: min(28em, 92vw);
+    max-height: 90vh;
+
+    &::backdrop {
+        background: rgba(0, 0, 0, 0.4);
+    }
+
+    h2 {
+        margin: 0 0 0.6em;
+    }
+
+    #close-char-emp-button {
+        float: right;
+    }
+}
+
+#char-emp-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    >li {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5em;
+        padding: 0.4em 0;
+        border-top: 1px solid #ccc;
+    }
+
+    details {
+        flex: 1;
+    }
+
+    summary {
+        cursor: pointer;
+        font-weight: bold;
+    }
+
+    h3 {
+        margin: 0.6em 0 0.2em 1em;
+        font-size: 0.9em;
+    }
+
+    ul {
+        margin: 0 0 0 1em;
+        padding-left: 1.5em;
+    }
+}
+
+/* One row per wonder type, a label, then one column per element: Exo, Yupei, Arcarum rings, HP rings. */
+#elemental-wonder-settings {
+    display: grid;
+    grid-template-columns: repeat(7, max-content);
+    align-items: center;
+    gap: 0.4em 0.8em;
+}
+
+/* Wonders for every element: a row of checkboxes, then a row of percentage inputs (with the crew bonuses). */
+#other-wonder-settings {
+    margin-top: 0.4em;
+
+    >div {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4em 0.8em;
+    }
+
+    >div + div {
+        margin-top: 0.4em;
+    }
+}
+
+.wonder-settings {
+    span {
+        display: flex;
+        align-items: center;
+        gap: 0.2em;
+        white-space: nowrap;
+
+        img {
+            width: 32px;
+        }
+
+        p {
+            display: inline;
+            margin: 0;
+        }
+    }
+}
+
+.settings-note {
+    margin: 0.6em 0 0.3em;
+}
+
+#specialty-emp-inputs {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    gap: 0.3em 0.8em;
+    justify-content: start;
+
+    input {
+        width: 3.5em;
+    }
+}
+
+#settings-tabs {
+    display: flex;
+    gap: 0.2em;
+    margin: 1em 0 0.6em;
+    border-bottom: 2px solid #888;
+
+    button {
+        padding: 0.3em 1em;
+        border: 1px solid #888;
+        border-bottom: none;
+        border-radius: 6px 6px 0 0;
+        background: #ddd;
+        cursor: pointer;
+    }
+
+    button[aria-selected="true"] {
+        background: white;
+        font-weight: bold;
+    }
+}
+
+#emp-preset-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5em;
+}
+
+#emp-preset-name {
+    width: 14em;
+    text-align: left;
+}
+
+#emp-classes {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    align-items: start;
+    gap: 0.4em 0.8em;
+    font-size: 0.9em;
+
+    >div {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.2em 0.8em;
+    }
+
+    .other-preset {
+        color: #888;
+    }
+}
+
+/* Each group is a grid of icons, five to a row like the game's, with the level under each. */
+#emp-groups {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5em;
+    margin-top: 0.8em;
+    container-type: inline-size;
+
+    .emp-column {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5em;
+    }
+
+    .emp-group-actions {
+        display: flex;
+        flex: none;
+        gap: 0.3em;
+    }
+
+    fieldset {
+        display: grid;
+        grid-template-columns: repeat(5, 56px);
+        gap: 0.5em;
+        margin: 0;
+        padding: 0.3em 0.6em 0.6em;
+    }
+
+    /* The group name and its buttons both sit on the top border. The legend spans it,
+       so it redraws the line between them. A long name wraps instead of widening the
+       group's five columns. */
+    legend {
+        display: flex;
+        align-items: center;
+        gap: 0.4em;
+        width: 100%;
+        box-sizing: border-box;
+        contain: inline-size;
+    }
+
+    .emp-legend-line {
+        flex: 1;
+        min-width: 0.6em;
+        border-top: 2px groove ThreeDFace;
+    }
+
+    .emp-bonus {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.2em;
+    }
+
+    img {
+        width: 56px;
+        height: 56px;
+    }
+
+    /* Every EMP's max level is 3. The list's options keep the normal color. */
+    select:has(option[value="3"]:checked) {
+        color: purple;
+        border-color: purple;
+
+        option {
+            color: initial;
+        }
+    }
+
+    /* Too narrow for two columns: their groups join into one, in the game's order. */
+    @container (width < 680px) {
+        .emp-column {
+            display: contents;
+        }
+    }
+}
+
+.mastery-actions {
+    display: flex;
+    gap: 0.5em;
+    margin-bottom: 0.5em;
+}
+
+#mastery-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(20em, 1fr));
+    gap: 0.5em;
+
+    fieldset {
+        margin: 0;
+        padding: 0.3em 0.6em;
+    }
+
+    .mastery-class {
+        display: grid;
+        grid-template-columns: auto 8.5em 1fr;
+        align-items: baseline;
+        gap: 0.3em;
+        font-size: 0.9em;
+    }
+
+    .mastery-bonus {
+        color: #555;
+    }
 }
 
 #mods-input-table {
@@ -299,17 +579,18 @@ span:has(>.sub-table-input:not(.active)) {
 
     .rng-number .yellow-highlight {
         background-color: rgb(255, 244, 183);
-
-        &.plus-one::before {
-            content: "↑";
-        }
-        &.minus-one::before {
-            content: "↓";
-        }
     }
 
     .rng-number .orange-highlight {
         background-color: rgb(252, 209, 160);
+    }
+
+    .rng-number .plus-one::before {
+        content: "↑";
+    }
+
+    .rng-number .minus-one::before {
+        content: "↓";
     }
 
     #result-match-count {
@@ -386,6 +667,38 @@ span:has(>.sub-table-input:not(.active)) {
     #active-char-summary {
         font-size: 0.9em;
     }
+
+    /* Imported EMPs go on their own lines, under DA, TA and crit */
+    #imported-emps {
+        flex-basis: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        font-size: 0.9em;
+    }
+
+    .imported-emp-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px;
+
+        ul {
+            display: contents;
+        }
+
+        li {
+            list-style: none;
+            border: 1px solid #bbb;
+            border-radius: 4px;
+            padding: 0 6px;
+        }
+    }
+
+    .imported-emp-source {
+        font-weight: bold;
+    }
 }
 
 #grid-link-status {
@@ -398,6 +711,7 @@ span:has(>.sub-table-input:not(.active)) {
     visibility: hidden;
 }
 
-.mod-row.grid-linked .mod-value-input[readonly] {
+.mod-row.grid-linked .mod-value-input[readonly],
+#base-atk-input[readonly] {
     background: #eef6ee;
 }

@@ -34,6 +34,113 @@ const EMPMap = {
     "C.A. DMG Amplify": MODS.ca_dmg_amp
 }
 
+// Enmity from a character's ring or earring by its level (1-12): the boost at (near) 0% HP and at 75% HP. Levels 11 and 12
+// aren't round numbers: their 50% and 25% values (6.83 and 11.4327; 7.9158 and 12.9946) need A = 15.96 and 17.99.
+const ringEnmityLevels = {
+    1: [5, 2], 2: [6, 2], 3: [7.5, 3], 4: [9, 3], 5: [10, 4], 6: [11, 4],
+    7: [12, 4], 8: [12.5, 5], 9: [13.75, 5], 10: [15, 5], 11: [15.96, 6], 12: [17.99, 7]
+};
+// The boost at an HP % (0-100). Below 50% it falls from A by 20/11 (A - B) per 100% HP, reaching B at 55%; from 50% to
+// 75% it falls from B + (A - B) / 12 to B (so it jumps at 50%); above 75% it is 1.
+function ringEnmity(level, hpPercent) {
+    return enmityCurve(ringEnmityLevels[level], hpPercent);
+}
+
+// The ring curve for its [A, B], also used by EMP enmity.
+function enmityCurve([a, b] = [0, 0], hpPercent) {
+    if (!a) return 0;
+    const x = Math.min(Math.max(hpPercent, 0), 100) / 100;
+    if (x < 0.5) return a - 20 * (a - b) * x / 11;
+    if (x <= 0.75) return b + (a - b) * (0.75 - x) / 3;
+    return 1;
+}
+
+// Stamina from a character's ring or earring by its level at an HP % (0-100): it grows linearly with HP from a third of its
+// maximum (level + 2), rounded up, to three times that, and stops at the maximum.
+function ringStamina(level, hpPercent) {
+    const max = level + 2;
+    const min = Math.ceil(max / 3);
+    const x = Math.min(Math.max(hpPercent, 0), 100) / 100;
+    return Math.min(max, min + 2 * min * x);
+}
+
+// Stamina from a character's EMP by its level (1-3): [at (near) 0% HP, maximum]. Like ring stamina, it grows linearly with HP
+// to three times its minimum and stops at the maximum (level 2 reaches 4 at 83% HP).
+const empStaminaLevels = { 1: [1, 3], 2: [1.5, 4], 3: [2, 6] };
+function empStamina(level, hpPercent) {
+    const [min, max] = empStaminaLevels[level] ?? [0, 0];
+    return Math.min(max, min + 2 * min * Math.min(Math.max(hpPercent, 0), 100) / 100);
+}
+
+// Enmity from a character's EMP by its level (stars, 1-3): the ring curve with A three times the level and B the level,
+// checked against observed damage at 25% and 40% HP (50% and above match too).
+function empEnmity(level, hpPercent) {
+    return level >= 1 && level <= 3 ? enmityCurve([3 * level, level], hpPercent) : 0;
+}
+
+// The ring and earring stats that are a level, with their value at the character's HP.
+const ringHpFormulas = { [MODS.strength]: ringStamina, [MODS.jammed]: ringEnmity };
+
+// The EMPs that are listed above the mod table and counted on top of it ({ key, data, mods: { mod: value },
+// levels: [[mod, level, source]], perpRing }): the active character's, or null. levels are the ones that follow HP (stamina
+// and enmity from the ring, earring and EMPs); more than one source can have the same one.
+let appliedEmps = null;
+// Imports for slots without a saved character (the MC, or no grid), by slot.
+const unsavedEmps = {};
+
+// The HP % the ring, earring and EMP values use: the active grid character's current HP out of their max HP, as in game
+// (the set HP % can differ slightly, e.g. after max HP changes), or full HP without one.
+function ringHpPercent() {
+    const char = typeof activeGridCharacter === "function" ? activeGridCharacter() : null;
+    if (char?.maxHp > 0) return char.currentHp / char.maxHp * 100;
+    return char?.hpPercent ?? 100;
+}
+
+const roundEmpValue = value => Math.round(value * 1e6) / 1e6;
+
+// Older bookmarklets give the earring's entries as the ring's.
+const isRingSource = source => source === "ring" || source === "earring";
+
+// Whether an imported Stamina or Enmity level's value follows HP.
+const followsHp = (mod, source) => !!ringHpFormulas[mod] && (isRingSource(source) || source === "emp");
+
+// The percentage an imported Stamina or Enmity level gives, by its source.
+function empLevelValue(mod, level, source) {
+    if (isRingSource(source)) return roundEmpValue(ringHpFormulas[mod](level, ringHpPercent()));
+    if (source === "emp") return roundEmpValue((mod === MODS.jammed ? empEnmity : empStamina)(level, ringHpPercent()));
+    return mod === MODS.jammed ? 1 : level + 2;
+}
+
+// What the listed EMPs add to the calculation, by mod.
+function empModValues() {
+    const mods = { ...appliedEmps?.mods };
+    for (const [mod, level, source] of appliedEmps?.levels ?? []) {
+        mods[mod] = roundEmpValue((mods[mod] ?? 0) + empLevelValue(mod, level, source));
+    }
+    return mods;
+}
+
+// The listed EMPs, one entry per bonus, grouped by source.
+function renderImportedEmps() {
+    const list = document.querySelector("#imported-emp-list");
+    if (!list) return;
+    list.replaceChildren(...charEmpBonuses(appliedEmps?.data ?? [], true).map(([label, bonuses]) => {
+        const group = document.createElement("div");
+        group.className = "imported-emp-group";
+        const heading = document.createElement("span");
+        heading.className = "imported-emp-source";
+        heading.textContent = label;
+        const entries = document.createElement("ul");
+        entries.append(...bonuses.map(bonus => {
+            const entry = document.createElement("li");
+            entry.textContent = bonus;
+            return entry;
+        }));
+        group.append(heading, entries);
+        return group;
+    }));
+}
+
 function showAppDialog({ title, message, inputLabel = null, checkboxLabel = null, confirmLabel = "OK", cancel = true, validate = null }) {
     let dialog = document.querySelector("#app-dialog");
     let form = document.querySelector("#app-dialog-form");
@@ -122,13 +229,105 @@ function setupDMGCapSelect() {
 function setupClassSelect() {
     let sel = document.querySelector("#mc-class-select");
     Object.keys(MCCLASS).forEach(cls => {
-        if (cls == "Class Completion" || cls == "Non-Row V") return;
         let opt = document.createElement("option");
         opt.textContent = cls;
         if (cls.includes("Origin")) opt.dataset.search = cls[0] + "O";
         sel.appendChild(opt);
     });
     $(sel).trigger("chosen:updated");
+}
+
+// Mastery bonuses that are not mods (base ATK and HP modifiers and bonuses nothing calculates).
+const masteryOnlyStats = new Set(Object.values(MASTERY));
+
+const romanRows = ["", "I", "II", "III", "IV", "V"];
+function masteryGroup(name, cls) {
+    if (cls.ex) return `EX ${romanRows[cls.ex]}`;
+    if (name.endsWith("Origin")) return "Origin";
+    return `Row ${romanRows[cls.row]}`;
+}
+
+function masteryText(cls) {
+    const parts = Object.entries(cls.mastery).map(([stat, value]) => {
+        const label = MASTERY_LABELS[stat] ?? stat;
+        return typeof label === "string" ? `${label} +${value}%` : `${label.label} +${value}${label.unit}`;
+    });
+    if (cls.masteryWeapon) parts.push(`(${cls.masteryWeapon} mainhand)`);
+    if (cls.masteryNonRowV) parts.push("(classes not Row V)");
+    return parts.join(", ");
+}
+
+// Called whenever mastery or the player rank changes: the Grid Maker recalculates the MC's stats and base ATK and HP.
+function masteryChanged() {
+    if (typeof sendToGridMaker === "function") sendToGridMaker({ type: "mc-settings-changed" });
+    inputUpdated();
+}
+
+function setupSettingsDialog() {
+    const dialog = document.querySelector("#settings-dialog");
+    document.querySelector("#open-settings-button").onclick = () => dialog.showModal();
+    // A click on the backdrop (outside the dialog's box) closes it.
+    dialog.addEventListener("click", event => {
+        const box = dialog.getBoundingClientRect();
+        const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+        if (event.target === dialog && !inside) dialog.close();
+    });
+    const list = document.querySelector("#mastery-list");
+    const groups = new Map();
+    for (const [name, cls] of Object.entries(MCCLASS)) {
+        if (!cls.mastery) continue;
+        const group = masteryGroup(name, cls);
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group).push([name, cls]);
+    }
+    const order = ["Row I", "Origin", "Row II", "Row III", "Row IV", "Row V", "EX I", "EX II"];
+    const checkboxes = [];
+    for (const group of [...groups.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b))) {
+        const fieldset = document.createElement("fieldset");
+        const legend = document.createElement("legend");
+        legend.textContent = group;
+        fieldset.appendChild(legend);
+        for (const [name, cls] of groups.get(group)) {
+            const label = document.createElement("label");
+            label.classList.add("mastery-class");
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = classMastered(name);
+            checkbox.dataset.className = name;
+            checkbox.addEventListener("change", () => {
+                setClassMastered(name, checkbox.checked);
+                masteryChanged();
+            });
+            checkboxes.push(checkbox);
+            const className = document.createElement("span");
+            className.classList.add("mastery-class-name");
+            className.textContent = name;
+            const bonus = document.createElement("span");
+            bonus.classList.add("mastery-bonus");
+            bonus.textContent = masteryText(cls);
+            label.append(checkbox, className, bonus);
+            fieldset.appendChild(label);
+        }
+        list.appendChild(fieldset);
+    }
+    const rankInput = document.querySelector("#player-rank-input");
+    rankInput.value = playerRank();
+    rankInput.addEventListener("input", () => {
+        const rank = rankInput.valueAsNumber;
+        if (!Number.isInteger(rank) || rank < 1 || rank > maxPlayerRank) return;
+        setPlayerRank(rank);
+        masteryChanged();
+    });
+    const setAll = mastered => {
+        checkboxes.forEach(checkbox => {
+            checkbox.checked = mastered;
+            setClassMastered(checkbox.dataset.className, mastered);
+        });
+        masteryChanged();
+    };
+    document.querySelector("#master-all-button").onclick = () => setAll(true);
+    document.querySelector("#master-none-button").onclick = () => setAll(false);
+    setupEmpSettings();
 }
 
 function setupDMGCapContextMenu() {
@@ -252,7 +451,7 @@ async function importCharEMPS(importText = null) {
     if (EMPwarning) {
         let result = await showAppDialog({
             title: "Import EMPs",
-            message: 'This will clear the "Passive" column in the mod table. Do you want to continue?',
+            message: "This will replace the last imported EMPs and the bonus ATK and HP. Do you want to continue?",
             checkboxLabel: "Don't show this warning again",
             confirmLabel: "Import"
         });
@@ -281,33 +480,43 @@ async function importCharEMPS(importText = null) {
         await showAppDialog({ title: "Import EMPs", message: "The contents on the clipboard weren't in the expected format.", cancel: false });
         return;
     }
-    [...document.querySelectorAll("#mods-input-table td:nth-child(3) .mod-value-input")].forEach(inp => inp.value = "");
-    [...document.querySelectorAll("#mods-input-table td:nth-child(2) .mod-value-input")].filter(v => v.value == "").forEach(v => {
-        let row = v.closest("tr");
-        row.remove();
-        allowedMods.add(row.id);
-    })
-    importText.forEach(s => {
-        let skill = s[0];
-        let val = parseFloat(s[1]);
-        let src = s[2];
-        if (val == 0) return;
-        skill = EMPMap[skill];
-        if (skill == MODS.jammed) val = 1;
-        else if (skill == MODS.strength) {
-            if (src == "emp") val = [3, 4, 6][val - 1];
-            else val += 2;
-        }
-        else if (src == "perp-ring") {
-            document.querySelector("#perp-ring-check").checked = s[1];
-            return;
-        }
-        let inp = document.querySelector(`#mods-input-table tr[id="${skill}"] td:nth-child(3) .mod-value-input`);
-        if (!inp) addModsTableRow(skill, [0, val]);
-        else inp.value = val + parseFloat(inp.value || 0);
-    });
-    setupAddModRowSelect();
+    removeAppliedEmps();
+    applyEmpData(importText);
+    // Saved for the active grid character, to apply again whenever they are in the party (grid-link.js); else kept for the slot.
+    if (!(typeof rememberCharEmps === "function" && rememberCharEmps(importText))) unsavedEmps[empSlot()] = importText;
+    // Flat ATK and HP from EMPs, rings, Domain and Radiance (newer bookmarklets): the Grid Maker's bonus ATK and HP.
+    applyImportedBonusStats(flatEmpBonuses(importText));
     inputUpdated();
+}
+
+const empSlot = () => typeof activeSlot !== "undefined" ? activeSlot : "mc";
+
+// Lists an EMP import and counts its values.
+function applyEmpData(data, key = empSlot()) {
+    const perpCheck = document.querySelector("#perp-ring-check");
+    appliedEmps = { key, data, mods: {}, levels: [], perpRing: perpCheck.checked };
+    for (const [name, value, source] of data) {
+        if (source === "perp-ring") {
+            perpCheck.checked = value;
+            continue;
+        }
+        const number = parseFloat(value);
+        const mod = EMPMap[name];
+        if (source === "flat" || !number || !mod) continue;
+        if (followsHp(mod, source)) appliedEmps.levels.push([mod, number, source]);
+        else {
+            const added = ringHpFormulas[mod] ? empLevelValue(mod, number, source) : number;
+            appliedEmps.mods[mod] = roundEmpValue((appliedEmps.mods[mod] ?? 0) + added);
+        }
+    }
+    renderImportedEmps();
+}
+
+function removeAppliedEmps() {
+    if (!appliedEmps) return;
+    document.querySelector("#perp-ring-check").checked = appliedEmps.perpRing;
+    appliedEmps = null;
+    renderImportedEmps();
 }
 
 function fillResultTable(valueArr, subValueArr = null) {
@@ -321,8 +530,7 @@ function fillResultTable(valueArr, subValueArr = null) {
         p.textContent = formatNum(d);
         p.style.fontSize = "";
         s.appendChild(p);
-        if (s.textContent.length > 7) s.style.fontSize = "15px";
-        if (s.textContent.length > 9) s.style.fontSize = "13px";
+        sizeResultCell(s);
         if (subValueArr) {
             let sp = document.createElement("p");
             sp.textContent = formatNum(subValueArr[i]);
@@ -334,6 +542,14 @@ function fillResultTable(valueArr, subValueArr = null) {
     highlightResultTable(getObsInput());
 }
 
+// Shrinks long numbers to fit their cell, counting the highlight's arrow (added by CSS).
+function sizeResultCell(cell) {
+    let num = cell.querySelector("p");
+    if (!num) return;
+    let length = num.textContent.length + (num.matches(".plus-one, .minus-one") ? 1 : 0);
+    cell.style.fontSize = length > 9 ? "13px" : length > 7 ? "15px" : "";
+}
+
 function highlightResultTable(dmgNumList) {
     if (dmgNumList.length == 0) return;
     dmgNumList = [...new Set(dmgNumList)];
@@ -343,14 +559,18 @@ function highlightResultTable(dmgNumList) {
     [...table.childNodes].forEach(cell => {
         [...cell.querySelectorAll("p")].forEach(num => {
             num.classList.toggle("green-highlight", dmgNumList.includes(parseInt(num.dataset.value)));
-            if (dmgNumList.includes(parseInt(num.dataset.value) - 1)) {
-                num.classList.add("yellow-highlight", "minus-one")
-            }
-            else if (dmgNumList.includes(parseInt(num.dataset.value) + 1)) {
-                num.classList.add("yellow-highlight", "plus-one")
-            }
-            num.classList.toggle("orange-highlight", dmgNumList.includes(parseInt(num.dataset.value) - 2) || dmgNumList.includes(parseInt(num.dataset.value) + 2));
+            let value = parseInt(num.dataset.value);
+            let offByOne = dmgNumList.includes(value - 1) || dmgNumList.includes(value + 1);
+            let offByTwo = dmgNumList.includes(value - 2) || dmgNumList.includes(value + 2);
+            num.classList.toggle("yellow-highlight", offByOne);
+            num.classList.toggle("orange-highlight", offByTwo);
+            // The arrow points toward the observed number, the nearer one first.
+            let off = offByOne ? 1 : 2;
+            let minus = (offByOne || offByTwo) && dmgNumList.includes(value - off);
+            num.classList.toggle("minus-one", minus);
+            num.classList.toggle("plus-one", !minus && (offByOne || offByTwo));
         });
+        sizeResultCell(cell);
         if (cell.querySelector(".green-highlight")) g++;
         if (cell.querySelector(".yellow-highlight") || cell.querySelector(".orange-highlight")) y++;
     });
@@ -407,7 +627,7 @@ function classChange(update = true) {
     let classSel = document.querySelector("#mc-class-select");
     let awkSel = document.querySelector("#char-awk-select");
     awkSel.hidden = classSel.value != "Non MC";
-    [...document.querySelectorAll("span:has(>#perp-wonder-check), span:has(>#perp-ring-check)")].forEach(check => check.hidden = classSel.value != "Non MC");
+    [...document.querySelectorAll("span:has(>#perp-ring-check)")].forEach(check => check.hidden = classSel.value != "Non MC");
     setBulletPWRVis();
     if (update) inputUpdated();
 }
@@ -708,6 +928,11 @@ function makeModList() {
         if (row.id == MODS.grid_critical) addMod(row.id, row.querySelector("input[type='checkbox']").checked);
         else addMod(row.id, [...row.querySelectorAll("input")].map(i => parseFloat(i.value || 0)).reduce(sumArr));
     });
+    // Imported EMPs, listed above the table.
+    for (const [mod, value] of Object.entries(empModValues())) {
+        if ((mod == MODS.elem_atk || mod == MODS.elem_atk_prog) && !getsElemATK) continue;
+        addMod(mod, value);
+    }
     //wonders
     if (getCheckBox("ele-atk-wonder-check") && getsElemATK) addMod(MODS.elem_atk, 3);
     if (getCheckBox("dmg-cap-wonder-check")) addMod(MODS.dmg_cap, 3);
@@ -721,7 +946,12 @@ function makeModList() {
         addMod(MODS.skill_dmg_cap, 5);
         addMod(MODS.ca_dmg_cap, 5);
     }
-    if (seraphic && getCheckBox(`${getInputVal("ally-elem-select").toLowerCase()}-arcarum-ring-check`)) addMod(MODS.elem_dmg_amp, 10);
+    if (getsElemATK && getCheckBox(`${getInputVal("ally-elem-select").toLowerCase()}-exo-wonder-check`)) addMod(MODS.elem_atk, 5);
+    if (seraphic && getCheckBox(`${getInputVal("ally-elem-select").toLowerCase()}-arcarum-ring-check`)) {
+        // Mutual-highest with its Arcarum summon's sub aura, which is in the elem amp row's Grid value (counted only when superior).
+        const summonAmp = superior == 1 && typeof activeGridCharacter === "function" ? activeGridCharacter()?.arcarumSummonAmp ?? 0 : 0;
+        addMod(MODS.elem_dmg_amp, Math.max(0, 10 - summonAmp));
+    }
     //misc
     addMod(MODS.def_down, getInputVal("enemy-def-down-input"));
     addMod(MODS.def_up, getInputVal("enemy-def-up-input"));
@@ -740,13 +970,22 @@ function makeModList() {
     if ((mcClass = getInputVal("mc-class-select")) != "Non MC") {
         let cls = MCCLASS[mcClass];
         Object.keys(cls.mods).forEach(m => addMod(m, cls.mods[m]));
-        if (cls.row < 5) for (let m in mList = MCCLASS["Non-Row V"].mods) addMod(m, mList[m]);
-        for (let m in mList = MCCLASS["Class Completion"].mods) addMod(m, mList[m]);
+        // Mastery bonuses of every mastered class. A grid character's come with its Grid values (and its Base ATK).
+        if (typeof activeGridCharacter !== "function" || !activeGridCharacter()) {
+            for (const [m, value] of Object.entries(masteryBonuses(mcClass))) {
+                if (!masteryOnlyStats.has(m)) addMod(m, value);
+            }
+            // Elemental ATK EMPs follow the damage element.
+            const dmgElemName = Object.keys(ELEMS).find(name => ELEMS[name] === dmgElem)?.toLowerCase();
+            for (const [m, value] of Object.entries(mcEmpMods(mcClass, getsElemATK ? dmgElemName : null))) addMod(m, value);
+        }
         if (mcClass == "Gunslinger" || mcClass == "Soldier") addMod(MODS.bullet_pwr, getInputVal("bullet-pwr-input"));
     }
     else {
+        // A grid character's awakening and Perpetuity wonders (set in the settings) come with its Grid values.
+        const gridCharacter = typeof activeGridCharacter === "function" && !!activeGridCharacter();
         let awkSel = document.querySelector("#char-awk-select");
-        switch (awkSel.value) {
+        if (!gridCharacter) switch (awkSel.value) {
             case "Balanced":
                 addMod(MODS.passive_ca_dmg, 20);
                 break;
@@ -759,7 +998,6 @@ function makeModList() {
                 addMod(MODS.na_dmg_amp, 5);
                 break;
         }
-        if (getCheckBox("perp-wonder-check")) addMod(MODS.perpetuity, 10);
         if (getCheckBox("perp-ring-check")) {
             addMod(MODS.perpetuity, 10);
             addMod(MODS.dmg_cap, 5);
@@ -819,6 +1057,7 @@ window.onload = () => {
     setupAddModRowSelect();
     setupStatusSelect();
     setupClassSelect();
+    setupSettingsDialog();
     [...document.querySelectorAll(".wonder-input")].forEach(inp => {
         let prop;
         let event;
@@ -827,8 +1066,13 @@ window.onload = () => {
             case "checkbox": prop = "checked"; event = "change"; break;
         }
         let id = inp.id.replace("-input", "").replace("-check", "");
-        inp[prop] = getLocalStor(id, inp[prop]);
-        inp.addEventListener(event, (e) => setLocalStor(id, inp[prop]));
+        // Disabled wonders aren't available yet, so a saved choice of one is ignored.
+        if (!inp.disabled) inp[prop] = getLocalStor(id, inp[prop]);
+        inp.addEventListener(event, (e) => {
+            setLocalStor(id, inp[prop]);
+            // The Grid Maker calculates Perpetuity and HP ring wonders.
+            if (typeof wonderStorageKeys !== "undefined" && wonderStorageKeys.includes(id)) masteryChanged();
+        });
     });
     inputUpdated();
     $(".chosen-select").chosen({ width: "175px" });
