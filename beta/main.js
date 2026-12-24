@@ -27,6 +27,14 @@ let rightSideContent = "none";
 let gridStatsPausedForImage = false;
 let gridStatsUpdateQueued = false;
 let gridStatsHP = { mc: 100, char1: 100, char2: 100, char3: 100 };
+// Flat ATK and HP the grid stats don't calculate (EMPs, Over Mastery, …), added to each main ally's base ATK and HP. Set by
+// the grid stats table's Bonus inputs, the verifier's EMP import and saved character EMPs.
+let gridStatsBonusAtk = { mc: 0, char1: 0, char2: 0, char3: 0 };
+let gridStatsBonusHp = { mc: 0, char1: 0, char2: 0, char3: 0 };
+// The character each main ally slot's bonus ATK and HP were last checked against (applySavedCharEmps).
+const bonusCharIds = {};
+// Slots whose character has had saved EMPs, so their bonuses leave with them even if the saved data is deleted.
+const bonusFromEmps = {};
 let gridStatsTurn = 1;
 // Whether grid stats assume an Arcarum battle (enables Arcarum-only skills such as Sephira).
 let gridStatsArcarum = false;
@@ -484,6 +492,10 @@ function setupStaticButtons() {
     if (typeof setupSavedTeams === "function") setupSavedTeams();
     const verifierButton = document.querySelector("#open-verifier-button");
     if (verifierButton) verifierButton.onclick = () => openVerifier();
+    const maxPlusMarksButton = document.querySelector("#max-plus-marks-button");
+    if (maxPlusMarksButton) maxPlusMarksButton.onclick = () => applyMaxPlusMarks();
+    const maxGearPlusMarksButton = document.querySelector("#max-gear-plus-marks-button");
+    if (maxGearPlusMarksButton) maxGearPlusMarksButton.onclick = () => applyMaxPlusMarks(["weapons", "summons"]);
 
     //url exports
     document.querySelector("#export-url-button").onclick = (e) => {
@@ -526,17 +538,11 @@ function setupStaticButtons() {
         document.querySelector("#collapse-extra-grid-button").click();
     }
 
-    document.querySelector("#unlimited-toggle-button").onclick = (e) => {
-        if (unlimited) return;
-        toggleUnlimited(e);
-        e.target.classList.toggle("toggled");
-        document.querySelector("#standard-toggle-button").classList.toggle("toggled");
+    document.querySelector("#unlimited-toggle-button").onclick = () => {
+        if (!unlimited) toggleUnlimited();
     }
-    document.querySelector("#standard-toggle-button").onclick = (e) => {
-        if (!unlimited) return;
-        toggleUnlimited(e);
-        e.target.classList.toggle("toggled");
-        document.querySelector("#unlimited-toggle-button").classList.toggle("toggled");
+    document.querySelector("#standard-toggle-button").onclick = () => {
+        if (unlimited) toggleUnlimited();
     }
 
     document.querySelector("#copy-image-button").onclick = generateImage;
@@ -552,7 +558,10 @@ function setupStaticButtons() {
     djeeta = getSetLocalStorage("djeeta") !== false;
 }
 
+// Switches between the standard and unlimited party, also when an import fills char6–char8.
 function toggleUnlimited() {
+    document.querySelector("#unlimited-toggle-button").classList.toggle("toggled", !unlimited);
+    document.querySelector("#standard-toggle-button").classList.toggle("toggled", unlimited);
     document.querySelector("#team-spread").classList.toggle("unlimited");
     [...document.querySelectorAll(".team-members")].forEach(e => e.classList.toggle("unlimited"));
     if (unlimited) {
@@ -623,6 +632,7 @@ function updateSupportSummonVisibility() {
 
 function updateGridStatsEnabled() {
     updateSupportSummonVisibility();
+    updatePlusMarkVisibility();
     enableCalcs = gridStatsActive();
     if (enableCalcs) {
         scheduleGridStatsUpdate();
@@ -663,7 +673,7 @@ async function importClipboardURL() {
         alert(jp ? "クリップボードに有効なURLがありません。" : "The clipboard does not contain a valid URL.");
         return;
     }
-    if (!["http:", "https:"].includes(url.protocol) || !["c", "w", "s", "mc"].every(key => url.searchParams.has(key))) {
+    if (!["http:", "https:"].includes(url.protocol) || !isGridURL(url.searchParams)) {
         alert(jp ? "クリップボードに有効な編成URLがありません。" : "The clipboard does not contain a valid grid URL.");
         return;
     }
@@ -713,7 +723,31 @@ function getCalcSkills(weapon, level) {
     }).filter(Boolean);
 }
 
+// Gives a character new to a main ally slot the flat ATK and HP of their saved EMP import. Without one, the bonuses of a
+// previous character who had one are reset, and other bonuses stay. Checked when grid stats are calculated, so it covers
+// every way of changing the party.
+function applySavedCharEmps() {
+    if (typeof savedCharEmps === "undefined") return;
+    for (const slot of ["char1", "char2", "char3"]) {
+        const id = document.querySelector(`#${slot}`)?.dataset.itemId || null;
+        const previous = bonusCharIds[slot] ?? null;
+        const data = savedCharEmps(id);
+        if (id === previous) {
+            if (data) bonusFromEmps[slot] = true;
+            continue;
+        }
+        const reset = bonusFromEmps[slot] || savedCharEmps(previous);
+        bonusCharIds[slot] = id;
+        bonusFromEmps[slot] = !!data;
+        if (!data && !reset) continue;
+        const { ATK, HP } = flatEmpBonuses(data ?? []);
+        gridStatsBonusAtk[slot] = ATK;
+        gridStatsBonusHp[slot] = HP;
+    }
+}
+
 function renderGridStats() {
+    applySavedCharEmps();
     clearTimeout(gridStatsInputTimer);
     gridStatsInputTimer = null;
     calcData.wSkills = [];
@@ -721,7 +755,7 @@ function renderGridStats() {
     calcData.chars = {};
     calcData.weaps = [];
     // The MC's class, for skills that depend on it (e.g. Trituration as an auxiliary weapon).
-    const mcClass = classes?.[document.querySelector("#mc")?.dataset?.itemId];
+    const mcClass = classForId(document.querySelector("#mc")?.dataset?.itemId);
     calcData.mc = {
         auxiliary: auxClasses.includes(teamData.mc),
         weaponTypes: Array.isArray(mcClass?.weapons) ? mcClass.weapons.map(type => String(type).toLowerCase()) : []
@@ -748,6 +782,9 @@ function renderGridStats() {
         const id = document.querySelector(`#${slot}`)?.dataset.itemId;
         if (id) addCharacterPassiveCalc(slot, id, teamData[`${slot}Uncap`], teamData[`${slot}Trans`]);
     }
+    addMcMasteryCalc(mcClass);
+    addMcEmpCalc(mcClass);
+    addMainAllyBonusCalc();
 
     const slots = ["mc", "char1", "char2", "char3"];
     // Every main ally's tags are set before any stats are calculated: some passives count main allies (when.mainAllies).
@@ -756,7 +793,7 @@ function renderGridStats() {
         if (!button.dataset.itemId) return null;
         if (slot === "mc") {
             const mainhand = weapons?.[document.querySelector("#mh").dataset.itemId];
-            const job = classes?.[button.dataset.itemId];
+            const job = classForId(button.dataset.itemId);
             const proficiencies = job?.weapons;
             calcData.chars[slot] = {
                 // "mc" marks the main character wherever they sit in the party, for MC-only skills (target: { mc: true }).
@@ -782,17 +819,14 @@ function renderGridStats() {
     const header = table.createTHead();
     const head = header.insertRow();
     head.appendChild(document.createElement("th"));
-    const hpRow = header.insertRow();
-    const hpLabel = document.createElement("th");
-    hpLabel.textContent = "HP %";
-    hpLabel.scope = "row";
-    hpRow.appendChild(hpLabel);
     const dirtySlots = new Set();
     const scheduleInputUpdate = () => {
         clearTimeout(gridStatsInputTimer);
         gridStatsInputTimer = setTimeout(() => {
             dirtySlots.forEach(index => {
-                if (columns[index]) columns[index].stats = calcCharStats(slots[index], gridStatsHP[slots[index]], gridStatsTurn, gridStatsArcarum, gridStatsBuffCrit);
+                if (!columns[index]) return;
+                columns[index].stats = calcCharStats(slots[index], gridStatsHP[slots[index]], gridStatsTurn, gridStatsArcarum, gridStatsBuffCrit);
+                refreshBaseStats[index]?.();
             });
             dirtySlots.clear();
             gridStatsInputTimer = null;
@@ -800,6 +834,50 @@ function renderGridStats() {
             if (typeof sendVerifierData === "function") sendVerifierData();
         }, 150);
     };
+    // Each main ally's HP and ATK, in the header under the character squares: bonus HP, base HP (before multiplicative
+    // modifiers from the grid, summons, etc.), current HP over max HP, and HP %; then bonus ATK and base ATK. Current HP and
+    // HP % follow each other.
+    const baseStatRow = (groupStart = false) => {
+        const row = header.insertRow();
+        row.classList.add("grid-base-stats");
+        if (groupStart) row.classList.add("grid-stats-group-start");
+        return row;
+    };
+    const textLabel = (row, text, title, symbol) => {
+        const label = document.createElement("th");
+        label.scope = "row";
+        label.title = title;
+        if (symbol) {
+            const icon = document.createElement("img");
+            icon.src = symbol;
+            icon.alt = "";
+            icon.classList.add("stat-symbol");
+            const name = document.createElement("span");
+            name.textContent = text;
+            label.appendChild(icon);
+            label.appendChild(name);
+        } else label.textContent = text;
+        row.appendChild(label);
+    };
+    const bonusHpRow = baseStatRow(true);
+    textLabel(bonusHpRow, "Bonus HP", "Flat HP the grid stats don't calculate, e.g. EMPs and Over Mastery");
+    const baseHpRow = baseStatRow();
+    textLabel(baseHpRow, "Base HP", "HP before multiplicative modifiers from the grid, summons, etc.", "assets/Hp-symbol.webp");
+    const currentHpRow = baseStatRow();
+    textLabel(currentHpRow, "Current HP", "Current HP: follows HP %");
+    const maxHpRow = baseStatRow();
+    textLabel(maxHpRow, "Max HP", "Max HP: base HP with HP modifiers from the grid, summons, characters and wonders");
+    const hpRow = baseStatRow();
+    textLabel(hpRow, "HP %", "HP: 0–100%");
+    const bonusRow = baseStatRow(true);
+    textLabel(bonusRow, "Bonus ATK", "Flat ATK the grid stats don't calculate, e.g. EMPs and Over Mastery");
+    const atkRow = baseStatRow();
+    textLabel(atkRow, "Base ATK", "ATK before multiplicative modifiers from the grid, summons, etc.", "assets/Atk-symbol.webp");
+    const refreshBaseStats = [];
+    const hpPercentInputs = [];
+    // The HP % after Ctrl+scroll removes or adds a quarter of max HP, by party column.
+    const quarterHpSteps = [];
+    const formatStat = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
     const turnInput = document.querySelector("#grid-stats-turn");
     turnInput.value = gridStatsTurn;
     const updateTurn = turn => {
@@ -845,6 +923,7 @@ function renderGridStats() {
         head.appendChild(cell);
         const hpCell = document.createElement("td");
         const hpInput = document.createElement("input");
+        hpPercentInputs[i] = hpInput;
         hpInput.type = "number";
         hpInput.min = "0";
         hpInput.max = "100";
@@ -856,7 +935,9 @@ function renderGridStats() {
         const updateHP = hp => {
             if (!Number.isFinite(hp) || hp < 0 || hp > 100) return;
             gridStatsHP[slots[i]] = hp;
-            dirtySlots.add(i);
+            refreshBaseStats[i]?.();
+            // Character passives can depend on their own HP and give stats to every ally (Scathacha), so recalculate all.
+            columns.forEach((_, index) => dirtySlots.add(index));
             scheduleInputUpdate();
         };
         hpInput.oninput = () => updateHP(hpInput.valueAsNumber);
@@ -865,16 +946,89 @@ function renderGridStats() {
             event.preventDefault();
             const current = gridStatsHP[slots[i]];
             const direction = event.deltaY < 0 ? 1 : -1;
+            // Without base stats there is no max HP, so Ctrl+scroll moves 25%.
             const next = event.ctrlKey
-                ? (direction > 0 ? Math.floor(current / 25) + 1 : Math.ceil(current / 25) - 1) * 25
+                ? quarterHpSteps[i]?.(current, direction) ?? current + direction * 25
                 : current + direction * (event.shiftKey ? 10 : 1);
             const hp = Math.min(100, Math.max(0, next));
-            hpInput.value = hp;
+            hpInput.value = Math.round(hp * 100) / 100;
             updateHP(hp);
         }, { passive: false });
         hpCell.appendChild(hpInput);
         hpRow.appendChild(hpCell);
+        addBaseStatCells(i, updateHP);
     });
+    function addBaseStatCells(i, updateHP) {
+        const slot = slots[i];
+        const bonusCell = bonusRow.insertCell();
+        const bonusHpCell = bonusHpRow.insertCell();
+        const atkCell = atkRow.insertCell();
+        const baseHpCell = baseHpRow.insertCell();
+        const currentHpCell = currentHpRow.insertCell();
+        const maxHpCell = maxHpRow.insertCell();
+        const column = columns[i];
+        let base = column && typeof gridCharacterBaseStats === "function" ? gridCharacterBaseStats(slot) : null;
+        if (!column || !base) return;
+        const name = teamData[slot] ?? slot;
+        const bonusInput = (values, label) => {
+            const input = document.createElement("input");
+            input.type = "number";
+            input.step = "1";
+            input.value = values[slot] ?? 0;
+            input.setAttribute("aria-label", `${name} ${label}`);
+            input.oninput = () => {
+                const bonus = input.value === "" ? 0 : input.valueAsNumber;
+                if (!Number.isFinite(bonus)) return;
+                values[slot] = bonus;
+                base = gridCharacterBaseStats(slot);
+                refreshBaseStats[i]();
+                scheduleInputUpdate();
+            };
+            return input;
+        };
+        bonusCell.appendChild(bonusInput(gridStatsBonusAtk, "bonus ATK"));
+        bonusHpCell.appendChild(bonusInput(gridStatsBonusHp, "bonus HP"));
+        const currentHpInput = document.createElement("input");
+        currentHpInput.type = "number";
+        currentHpInput.min = "0";
+        currentHpInput.step = "1";
+        currentHpInput.classList.add("current-hp");
+        currentHpInput.setAttribute("aria-label", `${name} current HP`);
+        const maxHpText = document.createElement("div");
+        maxHpText.classList.add("max-hp");
+        currentHpCell.appendChild(currentHpInput);
+        maxHpCell.appendChild(maxHpText);
+        const currentMaxHp = () => maxHp(base.baseHp, column.stats);
+        // As in game, each quarter is rounded down, so two cuts from full HP can leave 1 more than a single 50% cut.
+        quarterHpSteps[i] = (percent, direction) => {
+            const max = currentMaxHp();
+            if (max <= 0) return null;
+            const current = currentHpAt(max, percent) + direction * Math.floor(max / 4);
+            return Math.min(max, Math.max(0, current)) / max * 100;
+        };
+        // The HP % set by typing here, so a refresh doesn't rewrite what is being typed.
+        let typedHp = null;
+        currentHpInput.oninput = () => {
+            const current = currentHpInput.valueAsNumber;
+            const max = currentMaxHp();
+            if (!Number.isFinite(current) || current < 0 || current > max || max <= 0) return;
+            const hp = current / max * 100;
+            typedHp = hp;
+            hpPercentInputs[i].value = Math.round(hp * 100) / 100;
+            updateHP(hp);
+        };
+        refreshBaseStats[i] = () => {
+            atkCell.textContent = formatStat.format(base.baseAtk);
+            baseHpCell.textContent = formatStat.format(base.baseHp);
+            const max = currentMaxHp();
+            maxHpText.textContent = `/ ${formatStat.format(max)}`;
+            currentHpInput.max = max;
+            if (document.activeElement !== currentHpInput || gridStatsHP[slot] !== typedHp) {
+                currentHpInput.value = currentHpAt(max, gridStatsHP[slot]);
+            }
+        };
+        refreshBaseStats[i]();
+    }
     const body = table.createTBody();
     const formatter = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
     function renderRows() {
@@ -1101,6 +1255,7 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
         if (otherButton) {
             otherButton.style.backgroundImage = null;
             otherButton.querySelector(".uncap")?.remove();
+            otherButton.querySelector(".plus-mark")?.remove();
             removeQuickSummonButton(otherButton);
             otherButton.dataset.itemId = "";
         }
@@ -1114,6 +1269,7 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
     }
 
     button.querySelector(".uncap")?.remove();
+    button.querySelector(".plus-mark")?.remove();
     button.querySelector(".w-awakening")?.remove();
     button.querySelector(".w-bf")?.remove();
     button.querySelector(".c-awakening")?.remove();
@@ -1135,6 +1291,7 @@ function gridInputContextMenu(event, button = null, keepDropdown = false) {
     delete teamData[button.id + "Trans"];
     delete teamData[button.id + "Awk"];
     delete teamData[button.id + "BF"];
+    delete teamData[button.id + "Plus"];
 
     if (button.dataset.itemId) button.dataset.itemId = "";
     if (!keepDropdown) hideDropdown();
@@ -1311,9 +1468,56 @@ function removeGridConflicts(button, optionSet, id) {
     return selections;
 }
 
+// A class from its ID or, as the MC button's item ID holds, its image ID (e.g. "180101_mc"), or undefined.
+function classForId(id) {
+    if (id == null || id === "" || typeof classes === "undefined" || !classes) return undefined;
+    return classes[id] ?? Object.values(classes).find(job => job.imgid === id);
+}
+
+// The MC's class mastery bonuses that are grid stats (masteryBonuses, verifier/mc-classes.js), frame "mastery": like summon
+// stats, they add to the MC's other sources but don't count toward grid caps. ATK, HP and mainhand ATK mastery modify the
+// MC's base stats instead (gridCharacterBaseStats).
+function addMcMasteryCalc(mcClass) {
+    if (typeof masteryBonuses !== "function" || !document.querySelector("#mc")?.dataset?.itemId) return;
+    const mainhandType = weapons?.[document.querySelector("#mh")?.dataset?.itemId]?.type?.toLowerCase() ?? null;
+    for (const [statName, value] of Object.entries(masteryBonuses(mcClass?.name ?? teamData.mc, mainhandType))) {
+        if (masteryBaseStats.has(statName) || !gridSkillCaps[statName]) continue;
+        calcData.cSkills.push({ statName, value, target: { mc: true }, addedBy: "mc", frame: "mastery" });
+    }
+}
+
+// The MC's EMPs (mcEmpMods, verifier/mc-emps.js) that are grid stats, frame "emp": uncapped like mastery. Their ATK, HP and
+// specialty ATK modify base stats instead (gridCharacterBaseStats). The elemental ATK shown is for damage of the MC's own
+// element; the verifier swaps in the one for its damage element (empElemAtk, verifierLink.js).
+function addMcEmpCalc(mcClass) {
+    if (typeof mcEmpMods !== "function" || !document.querySelector("#mc")?.dataset?.itemId) return;
+    const element = weapons?.[document.querySelector("#mh")?.dataset?.itemId]?.element?.toLowerCase() ?? null;
+    for (const [statName, value] of Object.entries(mcEmpMods(mcClass?.name ?? teamData.mc, element))) {
+        if (!gridSkillCaps[statName]) continue;
+        calcData.cSkills.push({ statName, value, target: { mc: true }, addedBy: "mc", frame: "emp" });
+    }
+}
+
+// Main allies' awakening stats (characterAwakening, skillData.js; frame "awakening") and Perpetuity wonders (frame
+// "wonder"; set in the verifier's settings, perpWonderApplies in verifier/mc-classes.js), both uncapped and only for that
+// ally (target.slot).
+function addMainAllyBonusCalc() {
+    for (const slot of ["char1", "char2", "char3"]) {
+        if (!document.querySelector(`#${slot}`)?.dataset?.itemId) continue;
+        const target = { slot: Number(slot.slice(4)) + 1 };
+        for (const [statName, value] of characterAwakening(teamData[`${slot}Awk`]).stats) {
+            calcData.cSkills.push({ statName, value, target, addedBy: slot, frame: "awakening" });
+        }
+        if (typeof perpWonderApplies === "function" && perpWonderApplies(characters[document.querySelector(`#${slot}`).dataset.itemId])) {
+            calcData.cSkills.push({ statName: MODS.hp, value: 10, target, addedBy: slot, frame: "wonder" });
+            calcData.cSkills.push({ statName: MODS.perpetuity, value: 10, target, addedBy: slot, frame: "wonder" });
+        }
+    }
+}
+
 // The MC class's weapon proficiencies (lowercase), or null when no class is selected.
 function mcWeaponTypes() {
-    const job = classes?.[document.querySelector("#mc")?.dataset?.itemId];
+    const job = classForId(document.querySelector("#mc")?.dataset?.itemId);
     return Array.isArray(job?.weapons) ? job.weapons.map(type => String(type).toLowerCase()) : null;
 }
 
@@ -1388,6 +1592,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
                 button.querySelector(".c-awakening").remove();
             }
             addAwakeningButton(button, id, options.awk);
+            addPlusMarkInput(button, optionSet);
             break;
         case 'weapons':
             uncap = addUncapButton(button, optionSet, selectedOption, uncap, id, options.trans);
@@ -1407,6 +1612,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
             }
             if (weapons[id].series == "odious") addBFButton(button, id, options.bf);
             addWeaponSkills(button, id, uncap);
+            addPlusMarkInput(button, optionSet);
             if (button.id == "mh") {
                 if (weapons[id].type == "gun" && teamData.mc == "Soldier") addBulletButtons(id);
                 else removeBulletDiv();
@@ -1422,6 +1628,7 @@ function setButtonToItem(button, optionSet, selectedOption, uncap = null, option
                 addQuickSummonButton(button);
             }
             addSummonAuraCalc(button.id, id, uncap);
+            addPlusMarkInput(button, optionSet);
             break;
         case 'skills':
         case 'mino':
@@ -1601,6 +1808,98 @@ function addQuickSummonButton(button) {
         }
     }
     button.appendChild(qsButton);
+}
+
+// Plus mark input in an item's bottom-left corner, shown only while grid stats are (updatePlusMarkVisibility). The count is
+// kept in teamData's <slot>Plus and adds to the item's base ATK and HP (plusMarkStats, baseStats.js). Not for the MC, nor
+// summons whose stats don't count (the support and sub summons, outside statSummonSlots).
+function addPlusMarkInput(button, optionSet) {
+    button.querySelector(".plus-mark")?.remove();
+    if (typeof plusMarkStats === "undefined" || !plusMarkStats[optionSet]) return;
+    if (optionSet === "summons" && !statSummonSlots.includes(button.id)) {
+        delete teamData[`${button.id}Plus`];
+        return;
+    }
+    const input = document.createElement("input");
+    input.classList.add("plus-mark");
+    input.type = "text";
+    input.inputMode = "numeric";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.placeholder = "+0";
+    input.title = `Plus marks (0–${plusMarkStats[optionSet].max})`;
+    input.dataset.max = plusMarkStats[optionSet].max;
+    input.dataset.kind = optionSet;
+    const format = marks => marks > 0 ? `+${marks}` : "";
+    const marks = clampPlusMarks(teamData[`${button.id}Plus`], optionSet);
+    input.value = format(marks);
+    input.dataset.empty = marks === 0;
+    const setMarks = marks => {
+        if (marks > 0) teamData[`${button.id}Plus`] = marks;
+        else delete teamData[`${button.id}Plus`];
+        input.dataset.empty = marks === 0;
+        if (button.id === "s-main") {
+            const mirror = otherMainSummon(button)?.querySelector(".plus-mark");
+            if (mirror) {
+                mirror.value = format(marks);
+                mirror.dataset.empty = marks === 0;
+            }
+        }
+        scheduleGridStatsUpdate();
+        // Plus marks are part of saved teams, and the grid's observer doesn't see input values.
+        if (typeof updateSaveTeamButton === "function") updateSaveTeamButton();
+    };
+    input.oninput = () => {
+        const digits = input.value.replace(/\D/g, "");
+        const marks = clampPlusMarks(digits, optionSet);
+        if (digits !== "" && String(marks) !== digits) input.value = `+${marks}`;
+        setMarks(marks);
+    };
+    input.onchange = input.onblur = () => input.value = format(clampPlusMarks(teamData[`${button.id}Plus`], optionSet));
+    input.onfocus = () => input.select();
+    // The scroll wheel over the input changes the marks by 1, by 10 with Shift, or to the max or 0 with Ctrl.
+    input.addEventListener("wheel", event => {
+        if (event.deltaY === 0) return;
+        event.preventDefault();
+        const current = clampPlusMarks(teamData[`${button.id}Plus`], optionSet);
+        const max = plusMarkStats[optionSet].max;
+        const direction = event.deltaY < 0 ? 1 : -1;
+        const next = event.ctrlKey ? (direction > 0 ? max : 0) : current + direction * (event.shiftKey ? 10 : 1);
+        const marks = clampPlusMarks(Math.min(max, Math.max(0, next)), optionSet);
+        if (marks === current) return;
+        input.value = format(marks);
+        setMarks(marks);
+    }, { passive: false });
+    input.onkeydown = (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter" || e.key === "Escape") input.blur();
+    };
+    // Keep clicks, right clicks and drags from reaching the grid item (dropdown, clearing, Sortable).
+    for (const type of ["click", "contextmenu", "mousedown", "pointerdown", "touchstart", "dragstart"]) {
+        input.addEventListener(type, e => e.stopPropagation());
+    }
+    input.addEventListener("click", () => hideDropdown());
+    // A right click clears the plus marks (instead of the browser's menu or clearing the grid item).
+    input.addEventListener("contextmenu", e => {
+        e.preventDefault();
+        input.value = "";
+        setMarks(0);
+    });
+    button.appendChild(input);
+}
+
+// Sets every plus mark input (each equipped character, weapon and summon that can have them) to its maximum.
+// Maxes the plus marks of the given item types (plusMarkStats keys), or of every item.
+function applyMaxPlusMarks(kinds = null) {
+    document.querySelectorAll(".plus-mark").forEach(input => {
+        if (kinds && !kinds.includes(input.dataset.kind)) return;
+        input.value = `+${input.dataset.max}`;
+        input.dispatchEvent(new Event("input"));
+    });
+}
+
+function updatePlusMarkVisibility() {
+    document.querySelector("#team-spread")?.classList.toggle("plus-marks-shown", gridStatsShown());
 }
 
 const uncapLevels = { 0: 40, 1: 40, 2: 40, 3: 100, 4: 150, 5: 200, 6: 250, t1: 210, t2: 220, t3: 230, t4: 240, t5: 250 };
@@ -1971,6 +2270,11 @@ function addSummonUncapButtons(button, id, uncap, trans) {
 }
 
 // Imported World weapons keep their awakening off unless the import names one; picked ones start with it on.
+// A character without awakening levels ("none") shows the empty awakening icon.
+function awakeningIcon(awk) {
+    return awk === "none" ? "empty" : awk;
+}
+
 function addAwakeningButton(button, id, iAwk, imported = false) {
     if (iAwk) {
         iAwk = iAwk.toLowerCase().replaceAll(".", "");
@@ -2017,7 +2321,7 @@ function addAwakeningButton(button, id, iAwk, imported = false) {
     let awks = ["empty"];
     let awkType;
     if (button.id.includes("char")) {
-        awks = ["balanced", "attack", "defense", "multiattack"];
+        awks = ["balanced", "attack", "defense", "multiattack", "none"];
         if (!iAwk) iAwk = "balanced";
         awkType = "c";
     }
@@ -2051,7 +2355,7 @@ function addAwakeningButton(button, id, iAwk, imported = false) {
         dropdown.id = "awakening-dropdown";
         dropdown.innerHTML = `<ul id="options-list">
             ${awks.map(awk =>
-            `<li data-awk="${awk}" style="background-image: url('./assets/Awakening_${awk}.webp');"></li>`
+            `<li data-awk="${awk}" style="background-image: url('./assets/Awakening_${awakeningIcon(awk)}.webp');"></li>`
         ).join("\n")}
             </ul>`;
         dropdown.querySelectorAll("li").forEach(li => {
@@ -2075,7 +2379,7 @@ function addAwakeningButton(button, id, iAwk, imported = false) {
         awkButton.onclick = openAwakeningDropdown;
     }
     if (iAwk) {
-        awkButton.style.backgroundImage = `url('./assets/Awakening_${iAwk}.webp')`;
+        awkButton.style.backgroundImage = `url('./assets/Awakening_${awakeningIcon(iAwk)}.webp')`;
         teamData[button.id + "Awk"] = iAwk;
         awkButton.dataset.awk = iAwk;
         addAwakeningStats(button, weapons[id], iAwk)
@@ -2175,14 +2479,6 @@ const selectableSkillGroups = [
     { wiki: "destroyer", url: "dest", keys: ["destroyerSkill3"] },
     { wiki: "ccw", url: "ccw", keys: ["ccwSkill2"] }
 ];
-// URL codes for awakenings and BF; unknown values are passed through unchanged.
-const characterAwakeningCodes = { balanced: 0, attack: 1, defense: 2, multiattack: 3 };
-const weaponAwakeningCodes = { attack: 1, defense: 2, special: 3, ca: 4, skill: 5, healing: 6, multiattack: 7 };
-const bfCodes = { atk: "73", skill: "74", ca: "75", ma: "77", dsr: "78", hp: "79", def: "80", dot: "81" };
-
-function decodeURLCode(codes, value) {
-    return Object.keys(codes).find(key => String(codes[key]) === value) ?? value;
-}
 
 function selectedSkillList(group) {
     return group.keys.map(key => teamData[key] || "");
@@ -2294,9 +2590,10 @@ function exportWikiText() {
         if (!character) return "";
         let uncap = teamData[characterSlot + "Uncap"];
         let trans = teamData[characterSlot + "Trans"];
+        // No awakening ("none") is only for grid stats and the verifier: wiki text leaves it out, like Balanced.
         let awk = teamData[characterSlot + "Awk"];
         let slot = characterSlot.replace("char", "");
-        return `${character}${uncap > 4 || trans ? `|uchar${slot}=${trans ? trans : uncap}` : ""}${awk != "balanced" ? `|awkchar${slot}=${awk}` : ""}`;
+        return `${character}${uncap > 4 || trans ? `|uchar${slot}=${trans ? trans : uncap}` : ""}${awk && !["balanced", "none"].includes(awk) ? `|awkchar${slot}=${awk}` : ""}`;
     }
 
     function getSummonInfo(summonSlot) {
@@ -2448,176 +2745,99 @@ function setGridData(key, value, options = {}) {
     }
 }
 
+// Share URLs: ?g=<grid code> (gridCode.js). importURL still loads version 1 links (v1urls.js).
 function exportURL() {
-    let char = [], weap = [], summ = [], mc = [], wskill = [];
-    //characters
-    for (let i = 1; i <= 8; i++) {
-        const key = `char${i}`;
-        if (teamData[key]) {
-            let id = characterIDs[teamData[key]], style = id.toString().slice(-1);
-            if (style > 1) {
-                id -= style;
-            }
-            id = (id - 3000000000) / 1000;
-            char.push(decimalToBase62(id));
-            if (teamData[`${key}Trans`]) char.push(`.${teamData[`${key}Trans`]}`);
-            else if (teamData[`${key}Uncap`] > 4) char.push(`.${teamData[`${key}Uncap`]}`);
-            if (teamData[`${key}Awk`]) {
-                const awk = characterAwakeningCodes[teamData[`${key}Awk`]];
-                if (awk > 0) char.push(`$${awk}`);
-            }
-            if (style != 0) char.push(`%${style}`);
-        }
-        if (i < 8) char.push(",")
-    }
-    while (char.length && char.at(-1) === ",") char.pop();
-    //weapons
-    for (let i = 0; i <= 12; i++) {
-        let key = i == 0 ? `mh` : `wp${i}`;
-        if (teamData[key]) {
-            let id = (weaponIDs[teamData[key]].replace("_note", "") - 1000000000) / 100;
-            weap.push(decimalToBase62(id));
-            if (teamData[`${key}Trans`] && teamData[`${key}Trans`] != "t5") weap.push(`.${teamData[`${key}Trans`]}`);
-            else if (teamData[`${key}Uncap`] !== weapons[weaponIDs[teamData[key]]].maxUncap) weap.push(`.${teamData[`${key}Uncap`]}`);
-            const awk = teamData[`${key}Awk`];
-            if (awk) weap.push(`$${weaponAwakeningCodes[awk] ?? awk}`);
-            const bf = teamData[`${key}BF`];
-            if (bf) weap.push(`£${bfCodes[bf] ?? bf}`);
-        }
-        if (i < 12) weap.push(",")
-    }
-    while (weap.length && weap.at(-1) === ",") weap.pop();
-    //summons
-    for (let i = 0; i <= 7; i++) {
-        let key;
-        if (i == 0) key = `s-main`;
-        else if (i < 5) key = `s${i}`;
-        else if (i < 7) key = `s-sub${i - 4}`;
-        else if (i == 7) key = `s-support`;
-        if (teamData[key]) {
-            let id = (summonIDs[teamData[key]] - 2000000000) / 1000;
-            summ.push(decimalToBase62(id));
-            if (teamData[`${key}Trans`] && teamData[`${key}Trans`] != "t5") summ.push(`.${teamData[`${key}Trans`]}`);
-            else if (!teamData[`${key}Trans`] && teamData[`${key}Uncap`] !== summons[summonIDs[teamData[key]]].maxUncap) summ.push(`.${teamData[`${key}Uncap`]}`);
-        }
-        if (i < 7) summ.push(",");
-    }
-    while (summ.length && summ.at(-1) === ",") summ.pop();
-    //mc info
-    if (teamData.mc) mc.push(decimalToBase62(Object.keys(classes).find(c => classes[c].name == teamData.mc || classes[c].jpname == teamData.mc)));
-    for (let i = 1; i <= 3; i++) {
-        let key = `skill${i}`;
-        if (!teamData[key]) continue;
-        mc.push(",");
-        let id = Object.keys(abilities).find(k => abilities[k].name == teamData[key] || abilities[k].jpname == teamData[key]).split("_");
-        id[0] = decimalToBase62(id[0]);
-        mc.push(id.join("_"));
-    }
-    if (teamData.shield) {
-        mc.push(`&shield=${Object.values(shieldOptions).find(v => v.metatags.includes(teamData.shield) || teamData.shield == v.label).metatags[0]}`);
-    }
-    if (teamData.mino) {
-        mc.push(`&mino=${Object.values(minoOptions).find(v => v.metatags.includes(teamData.mino) || teamData.mino == v.label).metatags[0]}`);
-    }
-    //selectable weapon skills
-    for (const group of selectableSkillGroups) {
-        const skills = selectedSkillList(group);
-        if (skills.some(Boolean)) wskill.push(`&${group.url}=${skills.join(",")}`);
-    }
-    if (Object.keys(teamData).some(k => k.includes("bullet"))) {
-        let equippedBullets = [];
-        for (let i = 1; i < 7; i++) {
-            if (teamData[`bullet${i}`]) equippedBullets.push(Object.keys(bullets).find(k => bullets[k].name == teamData[`bullet${i}`]));
-            else equippedBullets.push("");
-        }
-        while (equippedBullets.length && equippedBullets.at(-1) === "") equippedBullets.pop();
-        if (equippedBullets.length > 0) wskill.push(`&bullet=${equippedBullets.join(",")}`)
-    }
-
-    return window.location.origin + window.location.pathname + `?c=${char.join("")}&w=${weap.join("")}&s=${summ.join("")}&mc=${mc.join("")}${teamData.quickSummon ? `&qs=${teamData.quickSummon}` : ""}${wskill.join("")}`;
+    return window.location.origin + window.location.pathname + `?g=${encodeGridCode(urlGrid(), gridCodeOptions())}`;
 }
+
+const gridCodeOptions = () => ({
+    selectableOptions: Object.fromEntries(gridCodeSelectableKeys.map(key => [key, (optionSets[key] ?? []).map(option => option.metatags[0])]))
+});
+
+// A slot's uncap level for grid codes: its transcendence stage ("t1"–"t5") if it has one, else its uncap.
+function urlSlotLevel(slot) {
+    const trans = teamData[`${slot}Trans`];
+    if (/^t[1-5]$/.test(trans)) return trans;
+    return teamData[`${slot}Uncap`] == null ? null : String(teamData[`${slot}Uncap`]);
+}
+
+// The grid in teamData as encodeGridCode takes it.
+function urlGrid() {
+    const findKey = (data, name) => Object.keys(data).find(id => data[id].name == name || data[id].jpname == name) ?? null;
+    const gearId = (options, value) => value ? options.find(o => o.metatags.includes(value) || o.label == value)?.metatags[0] ?? null : null;
+    const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+    return {
+        mc: teamData.mc ? findKey(classes, teamData.mc) : null,
+        skills: range(1, 3).map(i => teamData[`skill${i}`] ? findKey(abilities, teamData[`skill${i}`]) : null),
+        characters: range(1, 8).map(i => {
+            const slot = `char${i}`;
+            return teamData[slot] ? { id: characterIDs[teamData[slot]], level: urlSlotLevel(slot), awk: teamData[`${slot}Awk`] ?? null } : null;
+        }),
+        weapons: gridCodeWeaponSlots.map(slot => teamData[slot]
+            ? { id: weaponIDs[teamData[slot]], level: urlSlotLevel(slot), awk: teamData[`${slot}Awk`] ?? null, bf: teamData[`${slot}BF`] ?? null } : null),
+        summons: gridCodeSummonSlots.map(slot => teamData[slot] ? { id: summonIDs[teamData[slot]], level: urlSlotLevel(slot) } : null),
+        quickSummon: teamData.quickSummon ?? null,
+        selectable: Object.fromEntries(gridCodeSelectableKeys.filter(key => teamData[key]).map(key => [key, teamData[key]])),
+        shield: gearId(shieldOptions, teamData.shield),
+        mino: gearId(minoOptions, teamData.mino),
+        bullets: range(1, 6).map(i => teamData[`bullet${i}`] ? Object.keys(bullets).find(id => bullets[id].name == teamData[`bullet${i}`]) ?? null : null)
+    };
+}
+
+// Sets a decoded grid code's grid, in the order version 1 links load: the class is set after the weapons
+// (each weapon still gets it, for Ultima and CCW elements), and bullets after the class and mainhand.
+function importURLGrid(grid) {
+    const levelOptions = level => /^\d+$/.test(level ?? "") ? { uncap: Number(level) } : level ? { uncap: level, trans: level } : {};
+    grid.characters.forEach((character, i) => {
+        if (character) setGridData(`char${i + 1}`, character.id, { ...levelOptions(character.level), awk: character.awk ?? undefined });
+    });
+    const mcClass = grid.mc ? classes[grid.mc]?.name : undefined;
+    grid.weapons.forEach((weapon, i) => {
+        if (weapon) setGridData(gridCodeWeaponSlots[i], weapon.id, { ...levelOptions(weapon.level), awk: weapon.awk ?? undefined, bf: weapon.bf ?? undefined, mc: mcClass });
+    });
+    grid.summons.forEach((summon, i) => {
+        if (summon) setGridData(gridCodeSummonSlots[i], summon.id, levelOptions(summon.level));
+    });
+    if (grid.mc) setGridData("mc", grid.mc);
+    grid.skills.forEach((skill, i) => {
+        if (skill) setGridData(`skill${i + 1}`, skill);
+    });
+    if (grid.shield) setGridData("shield", grid.shield);
+    if (grid.mino) setGridData("mino", grid.mino);
+    for (const [key, value] of Object.entries(grid.selectable)) setImportedWeaponSkill(key, value);
+    grid.bullets.forEach((bullet, i) => {
+        if (bullet) setGridData(`bullet${i + 1}`, bullet);
+    });
+    if (grid.quickSummon) setImportedQuickSummon(grid.quickSummon);
+}
+
+// Whether a pasted link's parameters describe a grid: a grid code, or a version 1 link (which always has c, w, s and mc).
+const isGridURL = params => params.has("g") || ["c", "w", "s", "mc"].every(key => params.has(key));
 
 function importURL(params) {
     if (params.size == 0) return;
 
-    const image = params.get("image");
+    let grid = null;
+    if (params.has("g")) {
+        try {
+            grid = decodeGridCode(params.get("g"), gridCodeOptions());
+        } catch (error) {
+            console.error("Could not read the grid code.", error);
+            alert(jp ? "編成URLを読み込めませんでした。" : "This grid link is invalid, or was made by a newer version of the Grid Maker.");
+        }
+    }
+    // A grid code that can't be read leaves the current grid as it is.
+    const unreadable = params.has("g") && !grid;
+
+    const image = !unreadable && params.get("image");
     if (image) {
         gridStatsPausedForImage = true;
         updateGridStatsEnabled();
     }
 
-    clearGrid();
-
-    const charData = (params.get("c") ?? "").split(",");
-    if (charData != "") {
-        for (let i = 0; i < charData.length; i++) {
-            if (charData[i] == "") continue;
-            let id = charData[i].match("\\w[^\\W]+")[0];
-            let uncap = charData[i].match("\\.t?\\d");
-            if (uncap) uncap = uncap[0].slice(1);
-            let awk = charData[i].match("\\$\\d");
-            if (awk) awk = awk[0][1];
-            let style = charData[i].match("\\%\\d");
-            id = base62ToDecimal(id) * 1000 + 3000000000;
-            if (style) id = id.toString().slice(0, -1) + style[0][1];
-            if (awk) awk = decodeURLCode(characterAwakeningCodes, awk);
-            setGridData(`char${i + 1}`, characters[id].pageName, { uncap: uncap, awk: awk, trans: uncap });
-        }
-    }
-
-    // Weapons are set before the class, which decides whether wp1 shows an Ultima or CCW weapon's element.
-    const mcClass = params.get("mc") ? classes[base62ToDecimal(params.get("mc").split(",")[0])]?.name : undefined;
-    const weapData = (params.get("w") ?? "").split(",");
-    if (weapData != "") {
-        for (let i = 0; i < weapData.length; i++) {
-            let weap, awk, id, uncap, bf;
-            if (weapData[i] == "") continue;
-            [weap, bf] = weapData[i].split("£");
-            [weap, awk] = weap.split("$");
-            [id, uncap] = weap.split(".");
-            id = base62ToDecimal(id) * 100 + 1000000000;
-            if (awk) awk = decodeURLCode(weaponAwakeningCodes, awk);
-            if (bf) bf = decodeURLCode(bfCodes, bf);
-            setGridData(i == 0 ? `mh` : `wp${i}`, weapons[id].pageName, { uncap: uncap, awk: awk, trans: uncap, bf: bf, mc: mcClass });
-        }
-    }
-
-    const summData = (params.get("s") ?? "").split(",");
-    const summonSlots = ["s-main", "s1", "s2", "s3", "s4", "s-sub1", "s-sub2", "s-support"];
-    for (let i = 0; i < summData.length && i < summonSlots.length; i++) {
-        if (summData[i] == "") continue;
-        let [id, uncap] = summData[i].split(".");
-        id = base62ToDecimal(id) * 1000 + 2000000000;
-
-        setGridData(summonSlots[i], summons[id].pageName, { uncap: uncap, trans: uncap });
-    }
-
-    let mcData = params.get("mc");
-    if (mcData) {
-        mcData = mcData.split(",");
-        let clID = base62ToDecimal(mcData[0]);
-        setGridData("mc", clID.toString());
-        for (let i = 1; i < mcData.length; i++) {
-            let skill = mcData[i].split("_");
-            skill[0] = base62ToDecimal(skill[0]);
-
-            setGridData(`skill${i}`, skill.join("_"));
-        }
-    }
-    const shield = params.get("shield");
-    if (shield) setGridData("shield", shield);
-    const mino = params.get("mino");
-    if (mino) setGridData("mino", mino);
-
-    // Selectable weapon skills
-    importSelectableSkills(group => params.get(group.url));
-
-    params.get("bullet")?.split(",").forEach((bullet, i) => {
-        if (bullet) setGridData(`bullet${i + 1}`, bullet);
-    });
-
-    const quick = params.get("qs");
-    if (quick) setImportedQuickSummon(quick);
+    if (!unreadable) clearGrid();
+    if (grid) importURLGrid(grid);
+    else if (!params.has("g") && isURLV1(params)) importURLV1(params);
 
     const lang = params.get("lang");
     if (lang == "jp" && !jp) toggleLang("jp");
@@ -2772,9 +2992,11 @@ async function generateImage() {
     hideDropdown();
     const hideForImage = `.quick-summon-toggle[data-toggled="false"], 
         .c-awakening[data-awk="balanced"],
+        .c-awakening[data-awk="none"],
         .w-awakening[data-awk="empty"],
         .uncap-toggle[data-toggled="true"],
         .missing-skill-warning,
+        .plus-mark[data-empty="true"],
         #grid-controls`;
     [...document.querySelectorAll(hideForImage)].forEach(e => {
         e.style.opacity = 0;

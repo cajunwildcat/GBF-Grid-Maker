@@ -8,11 +8,15 @@
     <script src="util.js"></script>
     <script src="../mods.js"></script>
     <script src="mc-classes.js"></script>
+    <script src="mc-emps.js"></script>
     <script src="statuses.js"></script>
     <script src="caps.js"></script>
     <script src="calculator.js"></script>
     <script src="ui.js"></script>
     <script src="grid-link.js"></script>
+    <script src="emp-settings.js"></script>
+    <script src="char-emps.js"></script>
+    <script src="debug-copy.js"></script>
     <link rel="stylesheet" href="style.css">
     <link rel="icon" type="image/webp" href="assets/favicon.webp">
     <!-- External libraries -->
@@ -44,15 +48,104 @@
             </div>
         </form>
     </dialog>
+    <dialog id="settings-dialog" aria-labelledby="settings-dialog-title">
+        <form method="dialog">
+            <button id="close-settings-button" type="submit" aria-label="Close settings" title="Close">✕</button>
+            <h2 id="settings-dialog-title">Settings</h2>
+            <h3>Wonders and crew</h3>
+            <div id="elemental-wonder-settings" class="wonder-settings">
+                <div>Exo</div>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="fire-exo-wonder-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="water-exo-wonder-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="earth-exo-wonder-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/exo wind wonder.webp" class="wonder-image" /><input id="wind-exo-wonder-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="light-exo-wonder-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="dark-exo-wonder-check" class="wonder-input" type="checkbox" /></span>
+                <div>Yupei</div>
+                <span><img src="./assets/fire yupei.webp" class="wonder-image" /><input id="fire-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                <span><img src="./assets/water yupei.webp" class="wonder-image" /><input id="water-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                <span><img src="./assets/earth yupei.webp" class="wonder-image" /><input id="earth-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                <span><img src="./assets/wind yupei.webp" class="wonder-image" /><input id="wind-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                <span><img src="./assets/light yupei.webp" class="wonder-image" /><input id="light-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                <span><img src="./assets/dark yupei.webp" class="wonder-image" /><input id="dark-yupei-check" class="wonder-input" type="checkbox" checked /></span>
+                <div>Amp rings</div>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="fire-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="water-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/hanged man ring.webp" class="wonder-image" /><input id="earth-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="wind-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="light-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/death ring.webp" class="wonder-image" /><input id="dark-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
+                <div>HP rings</div>
+                <span><img src="./assets/devil ring.webp" class="wonder-image" /><input id="fire-hp-ring-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/justice ring.webp" class="wonder-image" /><input id="water-hp-ring-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="earth-hp-ring-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/temperance ring.webp" class="wonder-image" /><input id="wind-hp-ring-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="light-hp-ring-check" class="wonder-input" type="checkbox" /></span>
+                <span><img src="./assets/death ring.webp" class="wonder-image" /><input id="dark-hp-ring-check" class="wonder-input" type="checkbox" /></span>
+            </div>
+            <div id="other-wonder-settings" class="wonder-settings">
+                <div>
+                    <span><img src="./assets/signum heredis.webp" class="wonder-image" /><input id="ele-atk-wonder-check" class="wonder-input" type="checkbox" checked /></span>
+                    <span><img src="./assets/oppressus fragor.webp" class="wonder-image" /><input id="dmg-cap-wonder-check" class="wonder-input" type="checkbox" checked /></span>
+                    <span><img src="./assets/eternal wonder.webp" class="wonder-image" alt="Eternal wonder" title="Eternal wonder: 10% HP and 10 Perpetuity for the Eternals" /><input id="eternal-wonder-check" class="wonder-input" type="checkbox" /></span>
+                    <span><img src="./assets/zodiac wonder.webp" class="wonder-image" alt="Zodiac wonder" title="Zodiac wonder: 10% HP and 10 Perpetuity for the Zodiacs" /><input id="zodiac-wonder-check" class="wonder-input" type="checkbox" /></span>
+                    <span><img src="./assets/letters wonder.webp" class="wonder-image" alt="Letters wonder" title="Letters wonder: 10% HP and 10 Perpetuity for Lyria, Katalina, Rackam, Io, Eugen and Rosetta" /><input id="letters-wonder-check" class="wonder-input" type="checkbox" /></span>
+                </div>
+                <div>
+                    <span><img src="./assets/symbolum amicitiae.webp" class="wonder-image" /><input id="amp-wonder-input" class="wonder-input" /><p>%</p></span>
+                    <span><img src="./assets/Crew Ship.webp" class="wonder-image" /><input id="crew-ship-input" value="10" class="wonder-input" /><p>%</p></span>
+                    <span><img src="./assets/Rainbow Reactor.webp" class="wonder-image" /><input id="crew-reactor-input" value="10" class="wonder-input" /><p>%</p></span>
+                </div>
+            </div>
+            <h3>Main character</h3>
+            <label>Player rank <input id="player-rank-input" type="number" min="1" max="425" step="1" aria-label="Player rank" /></label>
+            <div id="settings-tabs" role="tablist" aria-label="Main character settings">
+                <button id="emp-tab" type="button" role="tab" aria-controls="emp-panel" aria-selected="true">MC EMP</button>
+                <button id="mastery-tab" type="button" role="tab" aria-controls="mastery-panel" aria-selected="false" tabindex="-1">Class mastery</button>
+            </div>
+            <div id="emp-panel" role="tabpanel" aria-labelledby="emp-tab">
+                <div id="emp-preset-controls">
+                    <select id="emp-preset-select" aria-label="EMP preset"></select>
+                    <input id="emp-preset-name" type="text" aria-label="Preset name" />
+                    <button id="emp-add-preset" type="button">Add preset</button>
+                    <button id="emp-remove-preset" type="button">Delete preset</button>
+                </div>
+                <p id="emp-no-preset">No presets. Every class counts as having all EMPs at 0.</p>
+                <div id="emp-preset-editor">
+                    <p class="settings-note">Classes using this preset (a class uses at most one; classes without one have all EMPs at 0). Click a row's name to check or uncheck the whole row.</p>
+                    <div id="emp-classes"></div>
+                    <div id="emp-groups"></div>
+                </div>
+            </div>
+            <div id="mastery-panel" role="tabpanel" aria-labelledby="mastery-tab" hidden>
+            <p>Classes at max level give the MC their mastery bonus whatever their current class. ATK, HP and mainhand ATK modify the MC's base ATK and HP; bonuses with a matching mod (DA, TA, DEF, DMG cap, …) add to the MC's grid stats; the rest aren't calculated.</p>
+            <div class="mastery-actions">
+                <button id="master-all-button" type="button">Check all</button>
+                <button id="master-none-button" type="button">Uncheck all</button>
+            </div>
+            <div id="mastery-list"></div>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="char-emp-dialog" aria-labelledby="char-emp-dialog-title">
+        <form method="dialog">
+            <button id="close-char-emp-button" type="submit" aria-label="Close character EMPs" title="Close">✕</button>
+            <h2 id="char-emp-dialog-title">Character EMPs</h2>
+        </form>
+        <p id="char-emp-empty">No saved character EMPs. Import a character's EMPs while they are the active character to save them.</p>
+        <ul id="char-emp-list"></ul>
+    </dialog>
     <div id="mods-area">
         <div id="grid-link">
             <p id="grid-link-status" role="status">Waiting for the Grid Maker…</p>
             <div id="active-char-buttons" role="group" aria-label="Active character"></div>
             <div id="active-char-stats">
-                <span>HP <input id="grid-hp-input" type="number" min="0" max="100" step="any" aria-label="HP %" />%</span>
-                <span>Turn <input id="grid-turn-input" type="number" min="1" step="1" aria-label="Turn" /></span>
-                <span>Extra ATK <input id="extra-atk-input" type="number" step="1" value="0" aria-label="Extra ATK" title="ATK not calculated by the Grid Maker, e.g. EMP, awakening and Over Mastery bonuses" /></span>
+                <p id="active-char-hp"></p>
                 <p id="active-char-summary"></p>
+                <div id="imported-emps">
+                    <button id="char-emp-import-button" type="button">Import EMPs</button>
+                    <div id="imported-emp-list"></div>
+                </div>
             </div>
         </div>
         <div>
@@ -65,7 +158,7 @@
                 <tr class="header-row">
                     <th>Mod</th>
                     <th>Grid</th>
-                    <th>Passive<br><button id="char-emp-import-button">Import<br>EMPs</button></th>
+                    <th>Passive</th>
                     <th>Buff</th>
                 </tr>
             </table>
@@ -74,32 +167,9 @@
     <div style="display:flex; flex-direction:column;">
         <div id="mods-area-top">
             <div>
-                <div id="elem-wonders">
-                    <span><img src="./assets/fire yupei.webp" class="wonder-image" /><input id="fire-yupei-check" class="wonder-input" type="checkbox" checked /></span>
-                    <span><img src="./assets/water yupei.webp" class="wonder-image" /><input id="water-yupei-check" class="wonder-input" type="checkbox" checked /></span>
-                    <span><img src="./assets/earth yupei.webp" class="wonder-image" /><input id="earth-yupei-check" class="wonder-input" type="checkbox" checked /></span>
-                    <span><img src="./assets/wind yupei.webp" class="wonder-image" /><input id="wind-yupei-check" class="wonder-input" type="checkbox" checked /></span>
-                    <span><img src="./assets/light yupei.webp" class="wonder-image" /><input id="light-yupei-check" class="wonder-input" type="checkbox" checked /></span>
-                    <span><img src="./assets/dark yupei.webp" class="wonder-image" /><input id="dark-yupei-check" class="wonder-input" type="checkbox" checked /></span>
-
-                    <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="fire-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
-                    <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="water-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
-                    <span><img src="./assets/earth arcarum ring.webp" class="wonder-image" /><input id="earth-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
-                    <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="wind-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
-                    <span><img src="./assets/Secret_square.webp" class="wonder-image" /><input disabled id="light-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
-                    <span><img src="./assets/dark arcarum ring.webp" class="wonder-image" /><input id="dark-arcarum-ring-check" class="wonder-input" type="checkbox" /></span>
-                </div>
-                <span><img src="./assets/signum heredis.webp" class="wonder-image" /><input id="ele-atk-wonder-check" class="wonder-input" type="checkbox" checked /></span>
-                <span><img src="./assets/oppressus fragor.webp" class="wonder-image" /><input id="dmg-cap-wonder-check" class="wonder-input" type="checkbox" checked /></span>
-                <span><img src="./assets/symbolum amicitiae.webp" class="wonder-image" /><input id="amp-wonder-input" class="wonder-input" />
-                    <p>%</p>
-                </span>
-                <span><img src="./assets/Crew Ship.webp" class="wonder-image" /><input id="crew-ship-input" value="10" class="wonder-input" />
-                    <p>%</p>
-                </span>
-                <span><img src="./assets/Rainbow Reactor.webp" class="wonder-image" /><input id="crew-reactor-input" value="10" class="wonder-input" />
-                    <p>%</p>
-                </span>
+                <button id="open-settings-button" type="button" title="Wonders, crew and class mastery">Settings</button>
+                <button id="open-char-emp-button" type="button" title="Saved character EMPs">Char EMP</button>
+                <button id="copy-debug-button" type="button" title="Copy the team, grid stats, mods, settings and observed damage, to recreate this test">Copy Debug</button>
             </div>
             <div>
                 <span>Hard Cap <select id="hard-cap-select">
@@ -164,6 +234,7 @@
                         <option>Attack</option>
                         <option>Defense</option>
                         <option>Multiattack</option>
+                        <option>None</option>
                     </select></span>
             </div>
             <div>
@@ -175,7 +246,7 @@
                         <option>Light</option>
                         <option>Dark</option>
                     </select></span>
-                <span>Base ATK <input id="base-atk-input" readonly title="Calculated by the Grid Maker, plus Extra ATK" /></span>
+                <span>Base ATK <input id="base-atk-input" /></span>
                 <span>DMG Mod <input id="dmg-mod-input" />%</span>
                 <span hidden>Fixed CA <select id="fixed-ca-select">
                     <option>2000</option>
@@ -186,7 +257,6 @@
 </select></span>
                 <span hidden>Bullet PWR <input id="bullet-pwr-input" value="100" /></span>
                 <span><img src="./assets/Perpetuity Ring.webp" /><input id="perp-ring-check" type="checkbox" /></span>
-                <span><img src="./assets/eternal wonder.webp" /><img src="./assets/zodiac wonder.webp" /><img src="./assets/letters wonder.webp" /><input id="perp-wonder-check" type="checkbox" /></span>
             </div>
             <div>
                 <span>Mode <select id="mode-select">

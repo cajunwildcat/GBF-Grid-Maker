@@ -9,6 +9,8 @@
     <link rel="stylesheet" href="styles.css">
     <!--Externally stored data objects-->
     <script src="mods.js"></script>
+    <script src="verifier/mc-classes.js"></script>
+    <script src="verifier/mc-emps.js"></script>
     <script src="skillData.js"></script>
     <script src="calcData.js"></script>
     <script src="baseStats.js"></script>
@@ -16,8 +18,10 @@
     <script src="weights.js"></script>
     <script src="searchOptions.js"></script>
     <!--Scripts-->
+    <script src="gridCode.js"></script>
     <script src="main.js"></script>
     <script src="v1imports.js"></script>
+    <script src="v1urls.js"></script>
     <script src="util.js"></script>
     <script src="sortable.js"></script>
     <script src="verifierLink.js"></script>
@@ -176,13 +180,16 @@
         <textarea id="import-export-text" class="wiki-control"></textarea>
     </div>
     <section id="grid-stats" class="hide" aria-label="Grid stats">
-        <p data-enlabel="Supported grid modifiers only. Some skills and MC weapon/race restrictions are not implemented." data-jplabel="対応済みの武器スキルのみ表示。一部のスキルと主人公の得意武器・種族は未対応です。">Supported grid modifiers only. Some skills and MC weapon/race restrictions are not implemented.</p>
+        <div class="grid-stats-actions">
+            <button id="max-plus-marks-button" type="button" data-enlabel="Max +" data-jplabel="最大+" title="Set every plus mark to its maximum">Max +</button>
+            <button id="max-gear-plus-marks-button" type="button" data-enlabel="Max Gear +" data-jplabel="装備最大+" title="Set every weapon and summon plus mark to its maximum, leaving characters as they are">Max Gear +</button>
+            <button id="open-verifier-button" type="button" data-enlabel="Verifier" data-jplabel="ダメージ検証" title="Open the skill cap verifier">Verifier</button>
+        </div>
         <div class="grid-stats-turn">
             <label for="grid-stats-turn" data-enlabel="Turn" data-jplabel="ターン">Turn</label>
             <input id="grid-stats-turn" type="number" min="1" max="9007199254740991" step="1" value="1" required>
             <label class="grid-stats-arcarum"><input id="grid-stats-arcarum" type="checkbox"> <span data-enlabel="Arcarum" data-jplabel="アーカルム">Arcarum</span></label>
             <label class="grid-stats-arcarum"><input id="grid-stats-buff-crit" type="checkbox"> <span data-enlabel="Buff Crit" data-jplabel="クリティカルバフ">Buff Crit</span></label>
-            <button id="open-verifier-button" type="button" data-enlabel="Verifier" data-jplabel="ダメージ検証" title="Open the skill cap verifier">Verifier</button>
         </div>
         <div class="grid-stats-scroll">
             <table id="grid-stats-table"></table>

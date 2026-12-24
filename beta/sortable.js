@@ -74,6 +74,10 @@ function swapItems(e) {
             teamData[newKey] = oldData[key];
         });
     }
+    // Summons moved into or out of the sub summon slots lose or gain their plus mark input.
+    if (draggedElement.dataset.options === "summons" && typeof addPlusMarkInput === "function") {
+        [draggedElement, swappedElement].filter(e => e.dataset.itemId).forEach(e => addPlusMarkInput(e, "summons"));
+    }
     // Character calculation data is rebuilt from the grid by renderGridStats.
     if (draggedElement.dataset.options !== "characters") {
         const skills = draggedElement.dataset.options === "weapons" ? calcData.wSkills : calcData.sSkills;
