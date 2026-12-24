@@ -42,7 +42,9 @@ function findBrowser({ variable, win32, darwin, linux }) {
 function findGrandCypher() {
     const candidates = [process.env.GRANDCYPHER_DIR,
         path.join(repoRoot, "..", "The GrandCypher"), path.join(repoRoot, "..", "The-GrandCypher")];
-    return candidates.find(dir => dir && fs.existsSync(path.join(dir, "grid-maker-mins.json"))) ?? null;
+    const found = candidates.find(dir => dir && fs.existsSync(path.join(dir, "grid-maker-mins.json")));
+    // Resolved, since fileInside compares paths as text and GRANDCYPHER_DIR may be relative or use forward slashes.
+    return found ? path.resolve(found) : null;
 }
 
 for (const browser of Object.values(browsers)) browser.path = findBrowser(browser);
