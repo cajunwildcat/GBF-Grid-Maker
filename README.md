@@ -61,14 +61,14 @@ The browser tests drive the app in headless Chrome or Edge, and the UI tests als
 node --test tests/browser-ui.slow.js
 ```
 
-### Load times
-`node --test` leaves out the load time test. Run it now and then, on an otherwise idle machine, to check that startup hasn't slowed down (a few minutes):
+### Performance
+`node --test` leaves out the performance test. Run it now and then, on an otherwise idle machine, to check that loading, editing and generating images of teams haven't slowed down (a few minutes):
 
 ```sh
 node tests/perf/load-times.js
 ```
 
-It loads an empty page, a full grid, an `image=1` link, grid stats and the verifier in headless Chrome or Edge and Firefox, as a first visit on broadband, a repeat visit, with the cache disabled and on a throttled connection. It exits with an error if a time grew by more than 25% (plus 150 ms), or the number or size of downloaded files by more than 10%, over `tests/perf/baseline.json`. After an intended change, or on another machine, save a new baseline with `--update`. Every run is added to `tests/perf/history.jsonl`. Both files are specific to your machine and ignored by git, so save a baseline with `--update` before comparing. `--runs`, `--browser`, `--profile` and `--scenario` narrow or repeat a run.
+It loads an empty page, a full grid and an `image=1` link in headless Chrome or Edge and Firefox, as a first visit on broadband, a repeat visit, with the cache disabled and on a throttled connection, and on broadband times searching, choosing and clearing items and generating the image. Grid stats and the verifier are opt-in, so they are only measured with `--scenario=stats` or `--scenario=verifier`. It exits with an error if a time grew by more than 25% (plus 150 ms), or the number or size of downloaded files by more than 10%, over `tests/perf/baseline.json`. After an intended change, or on another machine, save a new baseline with `--update`. Every run is added to `tests/perf/history.jsonl`. Both files are specific to your machine and ignored by git, so save a baseline with `--update` before comparing. `--runs`, `--browser`, `--profile` and `--scenario` narrow or repeat a run.
 
 # TODO:
 - Add more aliases to `aliases.js` and `weights.js`

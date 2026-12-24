@@ -1,5 +1,5 @@
-// Load time test: how long the app takes to start in real headless browsers, for a few pages under a few network
-// conditions, compared with the saved baseline (baseline.json). It takes several minutes and its times depend on the
+// Performance test: how long the app takes to load, edit and generate an image of a team in real headless browsers,
+// under a few network conditions, compared with the saved baseline (baseline.json). It takes several minutes and its times depend on the
 // machine, so `node --test` does not run it; run it now and then, on an otherwise idle machine:
 //
 //   node tests/perf/load-times.js                 measure and compare with the baseline; exits with 1 if worse
@@ -33,13 +33,17 @@ const profiles = {
 // meaning, so the grid stays the same as item data is added.
 const fullGrid = "?g=QfWKkiqZKqUqqSqtISOpJI65CR2hJHbqSO4JI7oEjwSSPGUkemSR6oJHyEkfMSR86k0bNIzV2bSzfE4DOTQ";
 
+// optIn: grid stats and the verifier are turned on in the settings and their cost is accepted, so they are only
+// measured when asked for with --scenario. profiles: the network conditions a scenario runs in (all without it).
 const scenarios = {
     empty: { query: "" },
     grid: { query: fullGrid },
     image: { query: `${fullGrid}&image=1` },
-    stats: { query: fullGrid, localStorage: { rightSideContent: "stats" } },
+    // Editing the full grid, then generating its image. Editing doesn't depend on the network.
+    edit: { query: fullGrid, edit: true, profiles: ["normal"] },
+    stats: { query: fullGrid, localStorage: { rightSideContent: "stats" }, optIn: true },
     // The stats scenario, then the time to open the verifier and link it.
-    verifier: { query: fullGrid, localStorage: { rightSideContent: "stats" }, verifier: true }
+    verifier: { query: fullGrid, localStorage: { rightSideContent: "stats" }, verifier: true, optIn: true }
 };
 
 // What the times measure, each from the start of navigation (verifier: from opening it).
@@ -47,9 +51,14 @@ const scenarios = {
 //   image     an image=1 link's image is shown
 //   settled   the last file has arrived, so every slot shows its art
 //   verifier  the verifier has opened, linked and shows the grid's stats
-const timeMetrics = ["ready", "image", "settled", "verifier"];
+// And in the edit scenario, the time of the actions themselves (see editGrid):
+//   search    opening slots' searches and typing in them
+//   edit      choosing items for slots and clearing slots
+//   generate  generating the edited grid's image
+const timeMetrics = ["ready", "image", "settled", "verifier", "search", "edit", "generate"];
 // Allowed growth over the baseline: a fraction plus a fixed amount, since short times vary by more than a fraction.
-const limits = { time: [0.25, 150], requests: [0.1, 3], kB: [0.1, 50] };
+// Searching and editing are short enough that a smaller fixed amount applies.
+const limits = { time: [0.25, 150], search: [0.25, 30], edit: [0.25, 30], requests: [0.1, 3], kB: [0.1, 50] };
 
 const { values: options } = parseArgs({
     options: {
@@ -63,7 +72,11 @@ const { values: options } = parseArgs({
 
 const chosen = (option, all) => {
     if (!options[option]) return all;
-    if (!all.includes(options[option])) throw new Error(`--${option} is one of ${all.join(", ")}`);
+    // An opt-in scenario can be chosen too.
+    if (option === "scenario" && Object.hasOwn(scenarios, options[option])) return [options[option]];
+    if (!all.includes(options[option])) {
+        throw new Error(`--${option} is one of ${(option === "scenario" ? Object.keys(scenarios) : all).join(", ")}`);
+    }
     return [options[option]];
 };
 
@@ -107,6 +120,58 @@ function openVerifierFrame() {
     });
 }
 
+// Runs in the page: edits the full grid as a user does, through the slots' click, search and right-click handlers,
+// and times it. Each time includes laying out the page.
+function editGrid() {
+    const slots = [...Array.from({ length: 12 }, (_, i) => `wp${i + 1}`), "char1", "char2", "char3", "char4", "char5", "s1", "s2", "s3", "s4"];
+    const names = Object.fromEntries(slots.map(slot => [slot, teamData[slot]]));
+    const times = { search: 0, edit: 0 };
+    const timed = (metric, action) => {
+        const start = performance.now();
+        action();
+        document.body.offsetHeight;
+        times[metric] += performance.now() - start;
+    };
+    const button = slot => document.querySelector(`#${slot}`);
+    slots.forEach((slot, i) => {
+        // Another slot's item of the same kind, so that every choice changes the slot.
+        const kind = slot.replace(/\d+$/, "");
+        const same = slots.filter(other => other.replace(/\d+$/, "") === kind);
+        const name = names[same[(same.indexOf(slot) + 1) % same.length]];
+        if (!name) throw new Error(`The full grid has no item to choose for ${slot}`);
+        timed("search", () => {
+            button(slot).click();
+            for (let length = 1; length <= name.length; length++) {
+                searchInput.value = name.slice(0, length);
+                searchInput.dispatchEvent(new Event("input"));
+            }
+        });
+        timed("edit", () => {
+            searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+            hideDropdown();
+        });
+        if (!teamData[slot]) throw new Error(`Choosing ${name} did not fill ${slot}`);
+        // Every third slot is also cleared and filled again.
+        if (i % 3 === 0) timed("edit", () => {
+            button(slot).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+            button(slot).click();
+            searchInput.value = name;
+            searchInput.dispatchEvent(new Event("input"));
+            searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+            hideDropdown();
+        });
+    });
+    return times;
+}
+
+// Runs in the page: generates the grid's image, as the Generate Image button does, and times it.
+async function generateEditedImage() {
+    const start = performance.now();
+    await generateImage();
+    if (!document.querySelector("#image-popup")) throw new Error("No image was generated");
+    return performance.now() - start;
+}
+
 // Headless Firefox now and then discards a tab while opening it, mostly just after starting.
 async function openPage(browser, options) {
     for (let attempt = 1; ; attempt++) {
@@ -141,6 +206,12 @@ async function measure(browser, servers, profile, scenario) {
             settled: Math.max(window.__perf.marks.ready, window.__perf.marks.image ?? 0,
                 ...performance.getEntriesByType("resource").map(entry => entry.responseEnd))
         }));
+        if (scenario.edit) {
+            Object.assign(result, await page.evaluate(editGrid));
+            await waitForNetwork(link);
+            result.generate = await page.evaluate(generateEditedImage);
+            await waitForNetwork(link);
+        }
         if (scenario.verifier) {
             result.verifier = await page.evaluate(openVerifierFrame);
             await waitForNetwork(link);
@@ -165,7 +236,7 @@ async function measure(browser, servers, profile, scenario) {
 // The metrics of results that grew by more than their limit allows.
 function regressions(result, baseline = {}) {
     return Object.keys(result).filter(metric => {
-        const [fraction, amount] = limits[timeMetrics.includes(metric) ? "time" : metric];
+        const [fraction, amount] = limits[metric] ?? limits.time;
         return metric in baseline && result[metric] > baseline[metric] * (1 + fraction) + amount;
     });
 }
@@ -185,7 +256,7 @@ async function main() {
     if (!Number.isInteger(runs) || runs < 1) throw new Error("--runs is a positive whole number");
     const browserNames = chosen("browser", ["chrome", "firefox"]);
     const profileNames = chosen("profile", Object.keys(profiles));
-    const scenarioNames = chosen("scenario", Object.keys(scenarios));
+    const scenarioNames = chosen("scenario", Object.keys(scenarios).filter(name => !scenarios[name].optIn));
 
     const saved = fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, "utf8")) : null;
     const machine = `${os.cpus()[0].model.trim()}, ${os.platform()}`;
@@ -208,6 +279,7 @@ async function main() {
             try {
                 for (const profileName of profileNames) {
                     for (const scenarioName of scenarioNames) {
+                        if (scenarios[scenarioName].profiles?.includes(profileName) === false) continue;
                         const key = `${browserName}/${profileName}/${scenarioName}`;
                         try {
                             const samples = [];
